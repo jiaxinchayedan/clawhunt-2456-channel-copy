@@ -94,12 +94,17 @@ def seed(database_url: str | None = None) -> int:
             )
             created += 1
         session.commit()
+        # 只数种子草稿本身；改写产生的子草稿不计入，避免把总数误当种子数
+        seeded = sum(1 for spec in SEED_DRAFTS if session.get(Draft, spec["id"]) is not None)
         total = session.query(Draft).count()
     finally:
         session.close()
 
-    print(f"drafts={total}")
-    return total
+    # 第一行固定为 drafts=<种子数>，与 README 的期望输出一致；
+    # 第二行给全表总数，便于区分种子稿与改写子稿。
+    print(f"drafts={seeded}")
+    print(f"total={total} (seeded={seeded}, rewritten={total - seeded}, created_now={created})")
+    return seeded
 
 
 def main() -> int:

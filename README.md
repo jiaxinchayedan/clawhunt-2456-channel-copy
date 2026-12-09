@@ -16,11 +16,15 @@
 ```bash
 docker compose up -d --build
 until curl -sf localhost:8000/healthz; do sleep 1; done   # 等到 {"status":"ok"}
-docker compose exec api python scripts/seed.py            # 期望输出 drafts=3
+docker compose exec api python scripts/seed.py            # 期望第一行 drafts=3
 ```
 
 `docker compose` 里 `api` 的启动命令是 `alembic upgrade head && uvicorn ...`，
 迁移成功后才拉起服务。
+
+`seed.py` 幂等：已存在的种子草稿会跳过。输出第一行固定是 `drafts=3`（种子数），
+第二行 `total=... (seeded=3, rewritten=..., created_now=...)` 区分种子稿与改写产生的子稿 ——
+跑过改写后总数会变大，这是预期行为，不是种子数据被改坏。
 
 ### 1.2 本地直跑（sqlite，无需数据库）
 
