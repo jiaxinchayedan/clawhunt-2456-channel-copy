@@ -42,10 +42,15 @@ PostgreSQL 模式必须显式 `alembic upgrade head`，避免与迁移撞表。
 ### 1.3 测试
 
 ```bash
-pytest -q                                              # 全部用例
+pytest -q                                              # 全部用例（41 个）
 pytest --junitxml=out/junit.xml -q tests/              # 带 junit 报告
 python -m openapi_spec_validator openapi.yaml          # OpenAPI 结构校验
 ```
+
+### 1.4 已采集的实跑证据
+
+`docs/evidence/` 保留了在 Docker Compose（PostgreSQL 16）环境下的实际运行日志，
+含四条验收标准逐条的请求/响应与数据库前后对比。对应关系见 `docs/evidence/README.md`。
 
 ---
 

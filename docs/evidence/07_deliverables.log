@@ -1,0 +1,48 @@
+# 交付物清单回归：全量测试 + junit + OpenAPI + 目录
+## 全量 pytest
+.........................................                                [100%]
+## junit 汇总
+tests= 41 failures= 0 errors= 0
+## OpenAPI 结构校验
+openapi.yaml: OK
+exit=0
+## 交付物目录
+app/api/ops:
+__init__.py
+__pycache__
+channel_copy.py
+
+app/services:
+__init__.py
+__pycache__
+fact_check.py
+json_pointer.py
+prompt_loader.py
+rewrite.py
+
+config:
+channels.yaml
+
+prompts/ops/copy_rewrite:
+v1.md
+
+scripts:
+seed.py
+
+stubs:
+__init__.py
+__pycache__
+model_gateway.py
+review_queue.py
+
+tests:
+__pycache__
+conftest.py
+test_contract.py
+test_fact_mismatch.py
+test_facts.py
+test_new_draft.py
+test_prompt_and_pointer.py
+test_queue.py
+test_status.py
+test_target_length.py

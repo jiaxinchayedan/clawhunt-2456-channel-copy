@@ -1,0 +1,27 @@
+# 环境：docker compose（PostgreSQL 16 + API）
+utc=2026-12-09T16:05:17Z
+
+## docker compose ps
+ch2456-api-1 ch2456-api Up 15 seconds
+ch2456-db-1 postgres:16 Up 19 seconds (healthy)
+
+## healthz
+{"status":"ok","service":"channel-copy-rewrite","version":"1.0.0","template_version":"v1","mock_model_mode":"ok","env":"docker"}
+
+## alembic current
+0001_initial (head)
+
+## seed（第一行为种子数）
+drafts=3
+total=3 (seeded=3, rewritten=0, created_now=0)
+
+## 建表清单
+            List of relations
+ Schema |      Name       | Type  | Owner 
+--------+-----------------+-------+-------
+ public | alembic_version | table | ops
+ public | drafts          | table | ops
+ public | lint_issues     | table | ops
+ public | rewrite_audits  | table | ops
+(4 rows)
+

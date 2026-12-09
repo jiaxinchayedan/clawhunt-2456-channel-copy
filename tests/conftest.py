@@ -117,10 +117,10 @@ def make_draft(db_session):
 
 @pytest.fixture()
 def make_client(queue, sender):
-    """构造 TestClient。gateway_mode 控制模型桩行为。"""
+    """构造 TestClient。gateway_mode 控制模型桩行为；传 None 时读 MOCK_MODEL_MODE。"""
     clients: list[TestClient] = []
 
-    def _factory(gateway_mode: str = "ok") -> TestClient:
+    def _factory(gateway_mode: str | None = None) -> TestClient:
         gateway = StubModelGateway(mode=gateway_mode)
         app = create_app(gateway=gateway, queue=queue, create_tables=False)
         app.state.sender = sender

@@ -93,3 +93,24 @@ def test_shorten_drop_venue_ok(make_client, make_draft, db_session):
 
     issues = db_session.execute(select(LintIssue)).scalars().all()
     assert [i for i in issues if i.code == "FACT_MISMATCH"] == []
+
+
+def test_env_mode_drop_time(make_client, make_draft, monkeypatch):
+    """MOCK_MODEL_MODE 环境变量同样能驱动桩行为（与容器/CI 的用法一致）。"""
+    monkeypatch.setenv("MOCK_MODEL_MODE", "drop_time")
+    source = make_draft()
+    client = make_client(None)  # 不显式传 mode，交给环境变量
+
+    assert client.app.state.gateway.mode == "drop_time"
+
+    response = client.post(
+        URL.format(draft_id=source.id),
+        json={"operation": "formalize"},
+        headers=HEADERS,
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["attempts"] == 2
+    assert body["error_codes"] == ["FACT_MISMATCH"]
+    assert body["missing_facts"].get("time")

@@ -1,0 +1,9 @@
+# 标准 2：mock 丢失活动时间 → 重试 1 次；仍丢失则草稿带 FACT_MISMATCH
+## MOCK_MODEL_MODE=drop_time 跑 test_retry_then_enqueue（-s 显示入队快照）
+QUEUE_SNAPSHOT attempts=2 error_codes=['FACT_MISMATCH'] missing=['time'] status=pending_review
+## 边界 b：第二次补回时间 → attempts=2 且无 error
+.                                                                        [100%]
+## 边界：shorten 丢场地允许通过
+.                                                                        [100%]
+## 反例：正常模式下该文件 3 个用例全过（不应出现误报 FACT_MISMATCH）
+...                                                                      [100%]
