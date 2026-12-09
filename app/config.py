@@ -1,0 +1,60 @@
+"""运行配置。所有密钥与连接串只从环境变量读取，不落盘。"""
+
+from __future__ import annotations
+
+import json
+import os
+from functools import lru_cache
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+DEFAULT_DATABASE_URL = "sqlite+pysqlite:///./data/local.db"
+DEFAULT_AGENT_ORG_MAP = {"1001": "org-a"}
+
+
+@lru_cache(maxsize=1)
+def database_url() -> str:
+    return os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL)
+
+
+@lru_cache(maxsize=1)
+def agent_org_map() -> dict[str, str]:
+    raw = os.environ.get("AGENT_ORG_MAP")
+    if not raw:
+        return dict(DEFAULT_AGENT_ORG_MAP)
+    parsed = json.loads(raw)
+    if not isinstance(parsed, dict):
+        raise RuntimeError("AGENT_ORG_MAP 必须是 JSON 对象")
+    return {str(k): str(v) for k, v in parsed.items()}
+
+
+def org_for_agent(agent_id: str | None) -> str | None:
+    if not agent_id:
+        return None
+    return agent_org_map().get(str(agent_id).strip())
+
+
+def mock_model_mode() -> str:
+    return os.environ.get("MOCK_MODEL_MODE", "ok").strip() or "ok"
+
+
+def auto_create_tables() -> bool:
+    """是否在应用启动时自动建表。
+
+    默认：sqlite（本地/测试）自动建表；PostgreSQL 交给 Alembic 迁移，
+    避免「启动先建表」导致 alembic upgrade 撞表。
+    可用 AUTO_CREATE_TABLES=1/0 显式覆盖。
+    """
+    raw = os.environ.get("AUTO_CREATE_TABLES")
+    if raw is not None:
+        return raw.strip() in ("1", "true", "True", "yes")
+    return database_url().startswith("sqlite")
+
+
+def channels_config_path() -> Path:
+    return Path(os.environ.get("CHANNELS_CONFIG", BASE_DIR / "config" / "channels.yaml"))
+
+
+def prompts_dir() -> Path:
+    return Path(os.environ.get("PROMPTS_DIR", BASE_DIR / "prompts"))

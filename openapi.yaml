@@ -1,0 +1,241 @@
+openapi: 3.0.3
+info:
+  title: 渠道文案改写接口
+  version: 1.0.0
+  description: |
+    L2 渠道文案草稿改写：语气切换（formalize / casualize）、长度伸缩（shorten / expand），
+    并对改写结果做事实保持校验。结果总是另起一份 L2 草稿进入复核队列，不覆盖源稿、不对外发送。
+
+    身份：请求头 `X-Agent-Id` 映射到组织（org）。跨组织访问按 404 处理。
+servers:
+  - url: http://localhost:8000
+    description: 本地 / Compose
+
+tags:
+  - name: ops
+    description: 运营辅助接口
+
+paths:
+  /healthz:
+    get:
+      tags: [ops]
+      summary: 健康检查
+      operationId: healthz
+      responses:
+        "200":
+          description: 服务可用
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, version]
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  service:
+                    type: string
+                    example: channel-copy-rewrite
+                  version:
+                    type: string
+                    example: 1.0.0
+                  template_version:
+                    type: string
+                    nullable: true
+                    example: v1
+                  mock_model_mode:
+                    type: string
+                    example: ok
+
+  /api/ops/channel-copy/{draft_id}/rewrite:
+    post:
+      tags: [ops]
+      summary: 改写渠道文案草稿
+      description: |
+        校验顺序固定：404（不存在 / 跨 org）→ 409（状态不可改写）→ 422（参数）→ 调模型。
+
+        改写结果总是新建 L2 草稿（status=pending_review，parent_job_id 指向源任务），
+        源草稿的 content 与 updated_at 不变。事实保持校验不通过时自动重试 1 次；
+        仍不通过则该草稿带 error 级 `FACT_MISMATCH` 检查问题入队。
+      operationId: rewriteChannelCopy
+      parameters:
+        - name: draft_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+          example: 00000000-0000-0000-0000-000000000007
+        - name: X-Agent-Id
+          in: header
+          required: true
+          description: 调用方 Agent 标识，映射到组织（org）
+          schema:
+            type: string
+          example: "1001"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RewriteRequest"
+            examples:
+              formalize:
+                summary: 改为正式语气
+                value:
+                  operation: formalize
+              shorten_with_limit:
+                summary: 缩短并限定长度
+                value:
+                  operation: shorten
+                  target_length: 300
+              target_path:
+                summary: 只改写指定节点
+                value:
+                  operation: expand
+                  target_path: /variants/medium
+      responses:
+        "200":
+          description: 改写完成，已入复核队列
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RewriteResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedAgent"
+        "404":
+          $ref: "#/components/responses/DraftNotFound"
+        "409":
+          $ref: "#/components/responses/DraftNotRewritable"
+        "422":
+          description: 参数不合法（operation / target_path / target_length）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                target_length_exceeded:
+                  value:
+                    code: TARGET_LENGTH_EXCEEDED
+                    message: target_length=301 超过渠道 community 上限 300
+                invalid_operation:
+                  value:
+                    code: INVALID_OPERATION
+                    message: operation 必须是 ['formalize', 'casualize', 'shorten', 'expand'] 之一
+                invalid_target_path:
+                  value:
+                    code: INVALID_TARGET_PATH
+                    message: "路径不存在：'/variants/missing'"
+        "502":
+          description: 模型网关不可用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+components:
+  schemas:
+    RewriteRequest:
+      type: object
+      additionalProperties: false
+      required: [operation]
+      properties:
+        operation:
+          type: string
+          enum: [formalize, casualize, shorten, expand]
+          description: 改写操作类型
+        target_path:
+          type: string
+          nullable: true
+          description: JSON Pointer（RFC 6901），指向 content_json 中的文本节点；缺省改写全文
+          example: /variants/medium
+        target_length:
+          type: integer
+          minimum: 1
+          nullable: true
+          description: 改写后字符上限，必须 ≤ 该渠道上限，否则 422
+
+    RewriteResponse:
+      type: object
+      required:
+        - draft_id
+        - parent_job_id
+        - status
+        - channel
+        - attempts
+        - error_codes
+        - missing_facts
+        - enqueued
+      properties:
+        draft_id:
+          type: string
+          format: uuid
+          description: 新建的 L2 草稿 ID
+        parent_job_id:
+          type: string
+          nullable: true
+          description: 源草稿的 job_id
+        status:
+          type: string
+          example: pending_review
+        channel:
+          type: string
+          example: wechat_article
+        attempts:
+          type: integer
+          description: 模型调用次数（1 或 2）
+          example: 1
+        error_codes:
+          type: array
+          items:
+            type: string
+          example: []
+        missing_facts:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          example: {}
+        enqueued:
+          type: boolean
+          example: true
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: DRAFT_NOT_REWRITABLE
+        message:
+          type: string
+
+  responses:
+    UnauthorizedAgent:
+      description: 缺少或未登记 X-Agent-Id
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: UNAUTHORIZED_AGENT
+            message: 缺少或未登记 X-Agent-Id
+    DraftNotFound:
+      description: 草稿不存在，或不属于当前组织
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: DRAFT_NOT_FOUND
+            message: 草稿不存在或不属于当前组织
+    DraftNotRewritable:
+      description: 源草稿状态不是 pending_review / effective
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: DRAFT_NOT_REWRITABLE
+            message: 源草稿状态为 rejected，仅 pending_review / effective 可改写

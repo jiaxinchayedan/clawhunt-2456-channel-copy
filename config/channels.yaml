@@ -1,0 +1,20 @@
+# 渠道字数上限（单字段/全文上限，单位：字符）
+#
+# ⚠️ 待确认：本组数值为占位值，需与客户内容运营口径核对后锁定。
+#    锁定前请勿对外承诺具体数字；接口只按本文件的 limit 做校验。
+#    修改本文件后需同步 README「渠道上限」小节与 tests/fixtures 中的边界用例。
+version: 1
+status: pending_confirmation
+channels:
+  wechat_article:
+    label: 公众号正文
+    limit: 1000
+  xiaohongshu:
+    label: 小红书正文
+    limit: 1000
+  community:
+    label: 社群消息
+    limit: 300
+  subscribe_message:
+    label: 订阅消息单字段
+    limit: 20

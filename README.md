@@ -1,0 +1,252 @@
+# 渠道文案改写接口（channel-copy rewrite）
+
+`POST /api/ops/channel-copy/{draft_id}/rewrite` —— 对 L2 渠道文案草稿做**语气切换**与**长度伸缩**，
+并对改写结果做**事实保持校验**。结果总是另起一份 L2 草稿进入复核队列，不覆盖源稿、不对外发送。
+
+- 后端：Python 3.11+ / FastAPI / SQLAlchemy 2 / Alembic / PostgreSQL 16
+- 提示词：`prompts/ops/copy_rewrite/v1.md`（`feature_code=ops.copy.rewrite`）
+- 依赖桩：模型网关与 AI 复核队列均为桩实现，替换契约见[「对接点」](#对接点)
+
+---
+
+## 1. 快速开始
+
+### 1.1 Docker Compose（PostgreSQL 16 + API）
+
+```bash
+docker compose up -d --build
+until curl -sf localhost:8000/healthz; do sleep 1; done   # 等到 {"status":"ok"}
+docker compose exec api python scripts/seed.py            # 期望输出 drafts=3
+```
+
+`docker compose` 里 `api` 的启动命令是 `alembic upgrade head && uvicorn ...`，
+迁移成功后才拉起服务。
+
+### 1.2 本地直跑（sqlite，无需数据库）
+
+```bash
+python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+mkdir -p data
+python scripts/seed.py                            # 期望 drafts=3
+uvicorn app.main:app --port 8000
+```
+
+sqlite 模式下应用启动会自动建表（`AUTO_CREATE_TABLES` 默认对 sqlite 为真）；
+PostgreSQL 模式必须显式 `alembic upgrade head`，避免与迁移撞表。
+
+### 1.3 测试
+
+```bash
+pytest -q                                              # 全部用例
+pytest --junitxml=out/junit.xml -q tests/              # 带 junit 报告
+python -m openapi_spec_validator openapi.yaml          # OpenAPI 结构校验
+```
+
+---
+
+## 2. 接口契约
+
+### 2.1 请求
+
+```
+POST /api/ops/channel-copy/{draft_id}/rewrite
+X-Agent-Id: 1001
+Content-Type: application/json
+```
+
+```json
+{
+  "operation": "shorten",
+  "target_path": "/variants/medium",
+  "target_length": 300
+}
+```
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `operation` | 是 | `formalize` 更正式 / `casualize` 更轻松 / `shorten` 缩短 / `expand` 扩写 |
+| `target_path` | 否 | JSON Pointer（RFC 6901），指向 `content_json` 内的文本节点；缺省改写全文 |
+| `target_length` | 否 | 改写后字符上限，**必须 ≤ 该渠道上限**，否则 422 |
+
+`X-Agent-Id` 由网关侧注入，映射到组织（org）。本仓库默认映射 `1001 → org-a`（见 `AGENT_ORG_MAP`）。
+
+### 2.2 响应（200）
+
+```json
+{
+  "draft_id": "e5b296a9-6395-4cf3-bcba-725e6d97767c",
+  "parent_job_id": "job-0000-0000-0000-0000000007",
+  "status": "pending_review",
+  "channel": "wechat_article",
+  "attempts": 1,
+  "error_codes": [],
+  "missing_facts": {},
+  "enqueued": true
+}
+```
+
+- `attempts`：模型调用次数，1 表示一次通过，2 表示触发了一次重试
+- `error_codes`：含 `FACT_MISMATCH` 表示事实校验两次都没过，草稿已带 error 级问题入队
+- 响应**不含任何金额字段**：AI 不计算金额，`fee_text` 只原样引用
+
+### 2.3 错误码
+
+| HTTP | code | 触发条件 |
+|---|---|---|
+| 401 | `UNAUTHORIZED_AGENT` | 缺少或未登记 `X-Agent-Id` |
+| 404 | `DRAFT_NOT_FOUND` | 草稿不存在，或不属于当前组织（跨 org 不暴露存在性） |
+| 409 | `DRAFT_NOT_REWRITABLE` | 源草稿状态不是 `pending_review` / `effective` |
+| 422 | `INVALID_OPERATION` | `operation` 不在四个取值内 |
+| 422 | `INVALID_TARGET_PATH` | 指针语法错、路径不存在、指向非文本节点、源稿无 `content_json` |
+| 422 | `INVALID_TARGET_LENGTH` | `target_length` 非正整数 |
+| 422 | `TARGET_LENGTH_EXCEEDED` | `target_length` 超过渠道上限 |
+| 422 | `CHANNEL_NOT_CONFIGURED` | 渠道未在 `config/channels.yaml` 配置上限 |
+| 502 | `MODEL_GATEWAY_ERROR` | 模型网关调用失败（桩模式不产生） |
+
+> `CHANNEL_NOT_CONFIGURED`、`MODEL_GATEWAY_ERROR` 标「待 S5-GW 确认」，联调时以网关侧枚举为准。
+
+**校验顺序固定**：404 → 409 → 422 → 调模型。参数错误不会产生新草稿、不会调用模型、不会入队。
+
+---
+
+## 3. 事实保持校验
+
+### 3.1 六类事实
+
+| 类别 | 提取方式 | 归一化 |
+|---|---|---|
+| 日期 | `content_json.date` / 正文正则 | `2026年3月18日` → `2026-03-18`；无年份 → `--03-18` |
+| 时间 | `content_json.time` / 正文正则 | 区间保留 `14:30-17:00`；`下午两点` → `14:00` |
+| 场地 | `content_json.venue` / `场地:` 标签 / `在…举办` | 去掉楼层与厅室后缀，只留场地主体 |
+| 费用原文 | `content_json.fee_text` / `费用:` 标签 | 原样保留，不换算 |
+| 报名占位符 | 正文出现 `{{signup_link}}` | 字面量 |
+| 嘉宾 | `content_json.guests` / `嘉宾:` 标签 / `X老师` | 按顿号逗号切分 |
+
+提取顺序：**优先 `content_json` 结构化字段，缺失才回退正则**。日期与时间两类的结构化值会与正文值合并，避免正文里的额外日期被漏掉。
+
+### 3.2 判定规则
+
+- `formalize` / `casualize` / `expand`：六类事实**全部**保留
+- `shorten`：只强制**日期、时间、报名占位符**（场地、费用、嘉宾允许丢）
+- 判定为「命中」的条件是二者之一：① 结果提取集合里有该值；② 结果全文直接包含源值原文
+  —— 换措辞不算丢事实，真正删掉才会暴露
+- 不通过 → 自动重试 **1 次**（共 2 次调用）→ 仍不通过 → 草稿写入 error 级
+  `FACT_MISMATCH` 检查问题（`detail.missing_facts` 列出缺失项）并入复核队列
+
+### 3.3 反例
+
+| 场景 | 期望 |
+|---|---|
+| 改写把「2026-03-18 14:30-17:00」整段删掉 | 两次都失败 → `FACT_MISMATCH`，`missing_facts.time` 非空 |
+| 第一次丢时间、第二次补回 | `attempts=2`、`error_codes=[]` |
+| `shorten` 丢了场地但日期时间还在 | 通过，不报 `FACT_MISMATCH` |
+| 把「活动定于 3 月 18 日」改写成「活动定于 2026-03-18」 | 通过（归一化后同值） |
+| 费用「￥199/人」改写成「共计 1990 元」 | 事实比对可能通过，但违反「不计算金额」——由提示词约束 + `test_fee_text_quoted_not_computed` 兜底 |
+
+---
+
+## 4. 渠道字数上限
+
+`config/channels.yaml`：
+
+| channel | 说明 | limit |
+|---|---|---|
+| `wechat_article` | 公众号正文 | 1000 |
+| `xiaohongshu` | 小红书正文 | 1000 |
+| `community` | 社群消息 | 300 |
+| `subscribe_message` | 订阅消息单字段 | 20 |
+
+> ⚠️ **这组数值是占位值，标 `status: pending_confirmation`**，需与客户内容运营口径核对后锁定。
+> 锁定前接口只按本文件校验，不对具体数字做对外承诺。修改后请同步本节与 `tests/test_target_length.py` 的边界用例。
+
+配置缺失、`channels` 节点为空、`limit` 非正整数 → **服务启动直接失败**，不带病上线。
+
+---
+
+## 5. 对接点
+
+### 5.1 模型网关（替换 `stubs/model_gateway.py`）
+
+契约：
+
+```python
+class ModelGateway(Protocol):
+    def rewrite(self, request: RewriteRequest) -> RewriteResult: ...
+```
+
+`RewriteRequest` 携带 `operation / source_text / target_path / target_length /
+feature_code / template_version / attempt`。真实实现应：
+
+1. 用 `app/services/prompt_loader.py` 渲染 `prompts/ops/copy_rewrite/v1.md` 得到 prompt；
+2. 调 S5-GW 的改写能力（`feature_code=ops.copy.rewrite`）；
+3. 失败时抛 `ModelGatewayError`，由服务层映射为 502。
+
+`attempt` 字段用于让网关侧区分首次与重试（重试时可在 prompt 里加「上次丢了事实」的提示）。
+
+### 5.2 AI 复核队列（替换 `stubs/review_queue.py`）
+
+入队 payload 字段：
+
+| 字段 | 含义 |
+|---|---|
+| `source_draft_id` | 源草稿 ID |
+| `parent_job_id` | 源草稿的 `job_id` |
+| `new_draft_id` | 新建的 L2 草稿 ID |
+| `org_id` / `channel` | 组织与渠道 |
+| `status` | 新草稿状态（固定 `pending_review`） |
+| `operation` | 本次改写操作 |
+| `error_codes[]` | 检查问题码，事实校验失败时为 `["FACT_MISMATCH"]` |
+| `missing_facts` | 缺失事实明细，按类别列出源值 |
+| `enqueued_at` / `payload_version` | 入队时间与载荷版本 |
+
+真实实现只需把 `enqueue(item)` 换成向 S5-GW 队列投递，字段保持不变即可。
+
+### 5.3 数据库
+
+三张表：`drafts`（草稿，含 `job_id` / `parent_job_id` 串起改写链路）、
+`lint_issues`（检查问题）、`rewrite_audits`（每次改写的留痕：调用次数、事实比对结果）。
+业务表统一含 `id(UUID) / org_id / site_id / created_at / created_by / updated_at / deleted_at`。
+迁移：`alembic upgrade head`（初始版本 `0001_initial`）。
+
+---
+
+## 6. 目录结构
+
+```
+app/
+  api/ops/channel_copy.py     接口路由
+  api/errors.py               异常映射
+  services/rewrite.py         改写主流程（校验→取源→渲染→调模型→校验→重试→建草稿→入队）
+  services/fact_check.py      六类事实提取与保持校验
+  services/prompt_loader.py   模板加载与变量校验
+  services/json_pointer.py    JSON Pointer（RFC 6901）
+  contract.py                 错误码 / 渠道上限加载 / 事实类别
+  models.py                   ORM 模型
+  db.py                       引擎与会话
+  config.py                   环境变量与默认值
+prompts/ops/copy_rewrite/v1.md  改写提示词模板
+config/channels.yaml            渠道字数上限（标待确认）
+stubs/model_gateway.py          模型网关桩（含丢失事实的可控模式）
+stubs/review_queue.py           复核队列桩 + 对外发送桩（用于断言零发送）
+scripts/seed.py                 种子数据（3 份草稿，三种状态）
+tests/                          6 个测试文件
+alembic/                        迁移
+openapi.yaml                    接口契约
+docker-compose.yml / Dockerfile
+```
+
+---
+
+## 7. 数据与保密
+
+- 全部为**虚构测试数据**，不含真实个人信息或企业信息
+- 交付物与代码中不出现客户名称
+- 配置与密钥只从环境变量读取；仓库不含任何密钥
+- 不引入向境外发送数据的第三方 SDK
+
+## 8. 范围外
+
+- 真实模型网关与复核队列实现（本仓库为桩，提供替换契约）
+- 前端复核界面、真实发送通道、生产部署
+- 渠道文案的首次生成（本单只做改写）
