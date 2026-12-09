@@ -25,6 +25,9 @@ services:
       # ok / drop_time / drop_time_once / drop_venue / fail
       MOCK_MODEL_MODE: ${MOCK_MODEL_MODE:-ok}
       AGENT_ORG_MAP: '{"1001": "org-a"}'
+      # 生产必须配；留空则退化为开发模式（只认 X-Agent-Id，仅限本地/内网）
+      GATEWAY_SHARED_SECRET: ${GATEWAY_SHARED_SECRET:-}
+      GATEWAY_MAX_SKEW_SECONDS: "300"
       AUTO_CREATE_TABLES: "0"
     ports:
       - "8000:8000"

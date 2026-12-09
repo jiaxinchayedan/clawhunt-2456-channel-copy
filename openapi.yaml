@@ -68,11 +68,30 @@ paths:
           example: 00000000-0000-0000-0000-000000000007
         - name: X-Agent-Id
           in: header
-          required: true
-          description: 调用方 Agent 标识，映射到组织（org）
+          required: false
+          description: 调用方 Agent 标识。生产环境由网关注入，且必须与 `X-Gateway-Auth` 签名中的身份一致
           schema:
             type: string
           example: "1001"
+        - name: X-Gateway-Auth
+          in: header
+          required: false
+          description: |
+            网关签名，格式 `<agent_id>:<unix_ts>:<hex hmac_sha256>`。
+            配置了 `GATEWAY_SHARED_SECRET` 时必填，接口校验签名与 ±300 秒时间窗；
+            未配置时退化为开发模式，仅认 `X-Agent-Id`。
+          schema:
+            type: string
+          example: "1001:1765296000:9f2c..."
+        - name: X-Org-Id
+          in: header
+          required: false
+          description: |
+            **禁止携带**。组织只能由服务端按 `AGENT_ORG_MAP` 映射得出；
+            携带该头一律返回 401 `CLIENT_ORG_FORBIDDEN`。
+          schema:
+            type: string
+          deprecated: true
       requestBody:
         required: true
         content:
@@ -102,7 +121,28 @@ paths:
               schema:
                 $ref: "#/components/schemas/RewriteResponse"
         "401":
-          $ref: "#/components/responses/UnauthorizedAgent"
+          description: 认证失败（缺身份、签名无效、时间窗过期、身份不一致、携带 X-Org-Id）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                client_org_forbidden:
+                  value:
+                    code: CLIENT_ORG_FORBIDDEN
+                    message: 不接受客户端指定组织；组织由网关注入的身份映射得出
+                invalid_signature:
+                  value:
+                    code: INVALID_GATEWAY_AUTH
+                    message: X-Gateway-Auth 签名不匹配
+                stale_signature:
+                  value:
+                    code: STALE_GATEWAY_AUTH
+                    message: X-Gateway-Auth 时间戳超出允许窗口（±300 秒）
+                agent_mismatch:
+                  value:
+                    code: AGENT_ID_MISMATCH
+                    message: X-Agent-Id 与网关签名中的身份不一致
         "404":
           $ref: "#/components/responses/DraftNotFound"
         "409":

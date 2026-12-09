@@ -1,20 +1,18 @@
 """POST /api/ops/channel-copy/{draft_id}/rewrite
 
-身份：`X-Agent-Id` 请求头映射到 org_id（见 app/config.py 的 AGENT_ORG_MAP）。
-跨 org 访问一律按 404 处理，不暴露其他组织草稿是否存在。
+身份边界见 app/auth.py：生产走网关签名，接口不接受客户端自带的组织头。
 """
 
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, Request
-from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from app.config import org_for_agent
+from app.auth import AuthError, resolve_principal
 from app.db import get_db
 from app.models import Draft
-from app.services.rewrite import RewriteError, RewriteService
+from app.services.rewrite import RewriteService
 
 router = APIRouter(prefix="/api/ops/channel-copy", tags=["ops"])
 
@@ -48,13 +46,6 @@ def _get_service(request: Request, session: Session) -> RewriteService:
     )
 
 
-def _agent_org(x_agent_id: str | None) -> str:
-    org = org_for_agent(x_agent_id)
-    if not org:
-        raise RewriteError(401, "UNAUTHORIZED_AGENT", "缺少或未登记 X-Agent-Id")
-    return org
-
-
 @router.post("/{draft_id}/rewrite", response_model=RewriteResponseBody)
 def rewrite_channel_copy(
     draft_id: str,
@@ -62,16 +53,23 @@ def rewrite_channel_copy(
     request: Request,
     session: Session = Depends(get_db),
     x_agent_id: str | None = Header(default=None, alias="X-Agent-Id"),
+    x_gateway_auth: str | None = Header(default=None, alias="X-Gateway-Auth"),
+    x_org_id: str | None = Header(default=None, alias="X-Org-Id"),
 ) -> RewriteResponseBody:
-    org_id = _agent_org(x_agent_id)
+    principal = resolve_principal(
+        agent_header=x_agent_id,
+        gateway_auth_header=x_gateway_auth,
+        org_header=x_org_id,
+    )
+
     service = _get_service(request, session)
     outcome = service.rewrite(
-        org_id=org_id,
+        org_id=principal.org_id,
         draft_id=draft_id,
         operation=body.operation,
         target_path=body.target_path,
         target_length=body.target_length,
-        actor=f"agent:{x_agent_id}",
+        actor=f"agent:{principal.agent_id}",
     )
     draft: Draft = outcome.draft
     return RewriteResponseBody(

@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.auth import AuthError
 from app.services.rewrite import RewriteError
 
 
@@ -14,6 +15,14 @@ def install_handlers(app: FastAPI) -> None:
     async def _rewrite_error(request: Request, exc: RewriteError) -> JSONResponse:
         return JSONResponse(
             status_code=exc.status_code,
+            content={"code": exc.code, "message": exc.message},
+        )
+
+    @app.exception_handler(AuthError)
+    async def _auth_error(request: Request, exc: AuthError) -> JSONResponse:
+        status = 500 if exc.code == "AUTH_MISCONFIGURED" else 401
+        return JSONResponse(
+            status_code=status,
             content={"code": exc.code, "message": exc.message},
         )
 

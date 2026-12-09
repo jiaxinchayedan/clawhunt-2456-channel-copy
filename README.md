@@ -78,9 +78,26 @@ Content-Type: application/json
 | `target_path` | 否 | JSON Pointer（RFC 6901），指向 `content_json` 内的文本节点；缺省改写全文 |
 | `target_length` | 否 | 改写后字符上限，**必须 ≤ 该渠道上限**，否则 422 |
 
-`X-Agent-Id` 由网关侧注入，映射到组织（org）。本仓库默认映射 `1001 → org-a`（见 `AGENT_ORG_MAP`）。
+### 2.2 身份与租户隔离（重要）
 
-### 2.2 响应（200）
+组织（org）**只能由服务端映射得出**，接口不接受客户端指定：
+
+| 部署形态 | 认证方式 | 说明 |
+|---|---|---|
+| 生产（推荐） | `X-Gateway-Auth: <agent_id>:<ts>:<hmac_sha256>` | 网关与接口共享 `GATEWAY_SHARED_SECRET`；接口校验签名与 ±300 秒时间窗。客户端伪造 `X-Agent-Id` 无效 |
+| 本地开发 / 桩演示 | `X-Agent-Id: 1001` | 仅在未配置 `GATEWAY_SHARED_SECRET` 时生效；必须置于不可信网络之外 |
+
+- `AGENT_ORG_MAP` 决定 `agent_id → org_id`。未登记的 agent 一律 401。
+- 携带 `X-Org-Id` 的请求一律 401（`CLIENT_ORG_FORBIDDEN`），杜绝「传什么就信什么」。
+- 跨 org 访问草稿按 404 处理，不暴露其他组织的草稿是否存在。
+
+签名计算（网关侧与 `app/auth.py::sign` 完全一致）：
+
+```python
+hmac.new(secret.encode(), f"{agent_id}:{timestamp}".encode(), hashlib.sha256).hexdigest()
+```
+
+### 2.3 响应（200）
 
 ```json
 {
@@ -99,12 +116,17 @@ Content-Type: application/json
 - `error_codes`：含 `FACT_MISMATCH` 表示事实校验两次都没过，草稿已带 error 级问题入队
 - 响应**不含任何金额字段**：AI 不计算金额，`fee_text` 只原样引用
 
-### 2.3 错误码
+### 2.4 错误码
 
 | HTTP | code | 触发条件 |
 |---|---|---|
-| 401 | `UNAUTHORIZED_AGENT` | 缺少或未登记 `X-Agent-Id` |
-| 404 | `DRAFT_NOT_FOUND` | 草稿不存在，或不属于当前组织（跨 org 不暴露存在性） |
+| 401 | `UNAUTHORIZED_AGENT` | 缺少 `X-Agent-Id`，或该 agent 未在 `AGENT_ORG_MAP` 登记 |
+| 401 | `CLIENT_ORG_FORBIDDEN` | 请求带了 `X-Org-Id`（组织只能服务端映射） |
+| 401 | `MISSING_GATEWAY_AUTH` | 已启用签名模式但缺 `X-Gateway-Auth` |
+| 401 | `INVALID_GATEWAY_AUTH` | 签名格式错或签名不匹配 |
+| 401 | `STALE_GATEWAY_AUTH` | 签名时间戳超出 ±300 秒窗口（重放） |
+| 401 | `AGENT_ID_MISMATCH` | `X-Agent-Id` 与网关签名中的身份不一致 |
+| 404 | `DRAFT_NOT_FOUND` | 草稿不存在，或不属于当前组织 |
 | 409 | `DRAFT_NOT_REWRITABLE` | 源草稿状态不是 `pending_review` / `effective` |
 | 422 | `INVALID_OPERATION` | `operation` 不在四个取值内 |
 | 422 | `INVALID_TARGET_PATH` | 指针语法错、路径不存在、指向非文本节点、源稿无 `content_json` |
@@ -115,7 +137,7 @@ Content-Type: application/json
 
 > `CHANNEL_NOT_CONFIGURED`、`MODEL_GATEWAY_ERROR` 标「待 S5-GW 确认」，联调时以网关侧枚举为准。
 
-**校验顺序固定**：404 → 409 → 422 → 调模型。参数错误不会产生新草稿、不会调用模型、不会入队。
+**校验顺序固定**：认证（401）→ 404 → 409 → 422 → 调模型。参数错误不会产生新草稿、不会调用模型、不会入队。
 
 ---
 
@@ -226,6 +248,7 @@ feature_code / template_version / attempt`。真实实现应：
 app/
   api/ops/channel_copy.py     接口路由
   api/errors.py               异常映射
+  auth.py                     网关签名校验与租户隔离
   services/rewrite.py         改写主流程（校验→取源→渲染→调模型→校验→重试→建草稿→入队）
   services/fact_check.py      六类事实提取与保持校验
   services/prompt_loader.py   模板加载与变量校验
@@ -239,10 +262,11 @@ config/channels.yaml            渠道字数上限（标待确认）
 stubs/model_gateway.py          模型网关桩（含丢失事实的可控模式）
 stubs/review_queue.py           复核队列桩 + 对外发送桩（用于断言零发送）
 scripts/seed.py                 种子数据（3 份草稿，三种状态）
-tests/                          6 个测试文件
+tests/                          10 个测试文件、51 个用例
 alembic/                        迁移
 openapi.yaml                    接口契约
 docker-compose.yml / Dockerfile
+docs/evidence/                  容器环境实跑日志
 ```
 
 ---
