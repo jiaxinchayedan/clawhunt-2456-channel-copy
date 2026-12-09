@@ -1,12 +1,8 @@
-# 交付物清单回归：全量测试 + junit + OpenAPI + 目录
-## 全量 pytest
-.........................................                                [100%]
-## junit 汇总
-tests= 41 failures= 0 errors= 0
-## OpenAPI 结构校验
+# 全量回归 + junit + OpenAPI + 交付物清单
+...................................................                      [100%]
+tests= 51 failures= 0 errors= 0
 openapi.yaml: OK
-exit=0
-## 交付物目录
+openapi_exit=0
 app/api/ops:
 __init__.py
 __pycache__
@@ -38,6 +34,7 @@ review_queue.py
 tests:
 __pycache__
 conftest.py
+test_auth.py
 test_contract.py
 test_fact_mismatch.py
 test_facts.py

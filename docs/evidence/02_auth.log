@@ -1,0 +1,10 @@
+# 认证与租户隔离：客户端不能自己声明组织
+## 带 X-Org-Id 伪造组织 → 401 CLIENT_ORG_FORBIDDEN
+HTTP/1.1 401 Unauthorized
+{"code":"CLIENT_ORG_FORBIDDEN","message":"不接受客户端指定组织；组织由网关注入的身份映射得出"}
+## 未登记 agent → 401 UNAUTHORIZED_AGENT
+HTTP/1.1 401 Unauthorized
+## 无身份头 → 401
+HTTP 401
+## 跨组织草稿（...0009 属 org-a，用 org-b 视角不可达）→ 404 而非 403，不泄露存在性
+HTTP 404

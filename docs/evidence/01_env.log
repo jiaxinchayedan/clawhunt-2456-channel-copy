@@ -1,9 +1,9 @@
 # 环境：docker compose（PostgreSQL 16 + API）
-utc=2026-12-09T16:05:17Z
+utc=2026-12-09T16:22:17Z
 
 ## docker compose ps
-ch2456-api-1 ch2456-api Up 15 seconds
-ch2456-db-1 postgres:16 Up 19 seconds (healthy)
+ch2456-api-1 ch2456-api Up 21 seconds
+ch2456-db-1 postgres:16 Up 24 seconds (healthy)
 
 ## healthz
 {"status":"ok","service":"channel-copy-rewrite","version":"1.0.0","template_version":"v1","mock_model_mode":"ok","env":"docker"}
