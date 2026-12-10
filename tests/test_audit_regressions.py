@@ -113,3 +113,29 @@ def test_no_org_header_passes(monkeypatch):
         agent_header="1001", gateway_auth_header=None, org_header=None
     )
     assert principal.org_id == "org-a"
+
+
+# ---------------------------------------------------------------- 环境判定边界
+
+
+@pytest.mark.parametrize("env", ["local", "dev", "test", "docker", "demo"])
+def test_dev_like_envs_allowed_without_secret(monkeypatch, env):
+    """演示/开发类环境（含仓库自带的 docker compose）允许明文身份。"""
+    monkeypatch.delenv("GATEWAY_SHARED_SECRET", raising=False)
+    monkeypatch.setenv("APP_ENV", env)
+
+    principal = resolve_principal(
+        agent_header="1001", gateway_auth_header=None, org_header=None
+    )
+    assert principal.authenticated_by == "dev_header"
+
+
+@pytest.mark.parametrize("env", ["production", "prod", "staging"])
+def test_non_dev_envs_fail_closed(monkeypatch, env):
+    """非开发环境未配密钥必须 fail-closed。"""
+    monkeypatch.delenv("GATEWAY_SHARED_SECRET", raising=False)
+    monkeypatch.setenv("APP_ENV", env)
+
+    with pytest.raises(AuthError) as exc:
+        resolve_principal(agent_header="1001", gateway_auth_header=None, org_header=None)
+    assert exc.value.code == "AUTH_MISCONFIGURED"

@@ -22,7 +22,15 @@ def database_url() -> str:
 
 
 def is_dev_env() -> bool:
-    return (os.environ.get("APP_ENV") or "local").strip().lower() in ("local", "dev", "test")
+    """是否处于开发/演示环境。
+
+    包含 `docker`：仓库自带的 compose 是本地演示栈，默认不配密钥，
+    若不视为开发环境会 fail-closed 到所有请求 500，反而让 demo 跑不起来。
+    生产部署请显式设 `APP_ENV=production`（或不设 APP_ENV 以外的任何值），
+    此时必须配 `GATEWAY_SHARED_SECRET`。
+    """
+    value = (os.environ.get("APP_ENV") or "local").strip().lower()
+    return value in ("local", "dev", "test", "docker", "demo")
 
 
 @lru_cache(maxsize=1)
