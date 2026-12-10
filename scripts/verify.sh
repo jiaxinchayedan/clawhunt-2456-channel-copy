@@ -34,6 +34,18 @@ run_py() {
 
 step "环境"
 if [ "$MODE" = "docker" ]; then
+  # 没有 docker 时不要直接报一堆难懂的错误，而是给出明确的可执行回退
+  if ! command -v docker >/dev/null 2>&1; then
+    echo "未找到 docker。两种选择：" >&2
+    echo "  1) 安装 Docker 后重跑：bash scripts/verify.sh" >&2
+    echo "  2) 改用本机模式（需 Python 3.11+，会自动装依赖检查）：bash scripts/verify.sh --local" >&2
+    exit 1
+  fi
+  if ! docker compose version >/dev/null 2>&1; then
+    echo "docker 已安装但缺少 compose 插件（docker compose）。" >&2
+    echo "  可改用：bash scripts/verify.sh --local" >&2
+    exit 1
+  fi
   docker --version
   docker compose version
 else
