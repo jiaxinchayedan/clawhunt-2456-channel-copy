@@ -42,14 +42,14 @@ PostgreSQL 模式必须显式 `alembic upgrade head`，避免与迁移撞表。
 ### 1.3 测试
 
 ```bash
-pytest -q                                              # 全部用例（51 个）
+pytest -q                                              # 全部用例（56 个）
 pytest --junitxml=out/junit.xml -q tests/              # 带 junit 报告
 python -m openapi_spec_validator openapi.yaml          # OpenAPI 结构校验
 ```
 
 **关于 `MOCK_MODEL_MODE`**：这是模型桩的行为开关，只在**单元测试内部**使用，不影响默认运行。
 
-- 默认值 `ok`：正常改写、保留全部事实。全部 51 个用例在默认值下即可通过，无需设置任何环境变量。
+- 默认值 `ok`：正常改写、保留全部事实。全部 56 个用例在默认值下即可通过，无需设置任何环境变量。
 - `tests/conftest.py` 的 `make_client(gateway_mode)` 夹具会**在用例内显式传入**模式，
   所以 `pytest -q tests/` 一条命令就能跑全绿，不依赖 shell 环境变量。
 - 若想在 shell 里手动复现某一种桩行为（例如验证「丢失时间 → 重试 → FACT_MISMATCH」），
@@ -104,6 +104,8 @@ Content-Type: application/json
 | 本地开发 / 桩演示 | `X-Agent-Id: 1001` | 仅在未配置 `GATEWAY_SHARED_SECRET` 时生效；必须置于不可信网络之外 |
 
 - `AGENT_ORG_MAP` 决定 `agent_id → org_id`。未登记的 agent 一律 401。
+- **生产必须显式配置 `AGENT_ORG_MAP`**：未配置时映射为空，所有 agent 一律 401（安全默认，不内置任何真实映射）。
+  仅 `APP_ENV=local/dev/test` 且未配置时才退回开发兜底映射，便于本地跑通。
 - 携带 `X-Org-Id` 的请求一律 401（`CLIENT_ORG_FORBIDDEN`），杜绝「传什么就信什么」。
 - 跨 org 访问草稿按 404 处理，不暴露其他组织的草稿是否存在。
 - 签名比较使用 `hmac.compare_digest`（常量时间），不通过响应耗时泄露签名信息。
@@ -289,7 +291,7 @@ config/channels.yaml            渠道字数上限（标待确认）
 stubs/model_gateway.py          模型网关桩（含丢失事实的可控模式）
 stubs/review_queue.py           复核队列桩 + 对外发送桩（用于断言零发送）
 scripts/seed.py                 种子数据（3 份草稿，三种状态）
-tests/                          10 个测试文件、51 个用例
+tests/                          11 个测试文件、56 个用例
 alembic/                        迁移
 openapi.yaml                    接口契约
 docker-compose.yml / Dockerfile

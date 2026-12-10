@@ -10,7 +10,10 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 DEFAULT_DATABASE_URL = "sqlite+pysqlite:///./data/local.db"
-DEFAULT_AGENT_ORG_MAP = {"1001": "org-a"}
+
+#: 开发态兜底映射。仅在**未设置** AGENT_ORG_MAP 且 APP_ENV 明确为 local/dev 时启用；
+#: 生产（APP_ENV 非 local/dev）若未配置 AGENT_ORG_MAP，所有 agent 一律 401。
+DEV_AGENT_ORG_MAP = {"1001": "org-a"}
 
 
 @lru_cache(maxsize=1)
@@ -18,15 +21,27 @@ def database_url() -> str:
     return os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL)
 
 
+def _is_dev_env() -> bool:
+    return (os.environ.get("APP_ENV") or "local").strip().lower() in ("local", "dev", "test")
+
+
 @lru_cache(maxsize=1)
 def agent_org_map() -> dict[str, str]:
+    """agent_id → org_id 映射。
+
+    - 配了 AGENT_ORG_MAP：以它为准（生产唯一正确用法）。
+    - 没配且处于 local/dev/test：退回 DEV_AGENT_ORG_MAP，便于本地跑通。
+    - 没配且处于其他环境：返回空映射 —— 所有 agent 401，宁可不可用也不误放行。
+    """
     raw = os.environ.get("AGENT_ORG_MAP")
-    if not raw:
-        return dict(DEFAULT_AGENT_ORG_MAP)
-    parsed = json.loads(raw)
-    if not isinstance(parsed, dict):
-        raise RuntimeError("AGENT_ORG_MAP 必须是 JSON 对象")
-    return {str(k): str(v) for k, v in parsed.items()}
+    if raw is not None and raw.strip():
+        parsed = json.loads(raw)
+        if not isinstance(parsed, dict):
+            raise RuntimeError("AGENT_ORG_MAP 必须是 JSON 对象")
+        return {str(k): str(v) for k, v in parsed.items()}
+    if _is_dev_env():
+        return dict(DEV_AGENT_ORG_MAP)
+    return {}
 
 
 def org_for_agent(agent_id: str | None) -> str | None:
