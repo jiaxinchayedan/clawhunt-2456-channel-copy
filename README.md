@@ -42,14 +42,14 @@ PostgreSQL 模式必须显式 `alembic upgrade head`，避免与迁移撞表。
 ### 1.3 测试
 
 ```bash
-pytest -q                                              # 全部用例（112 个）
+pytest -q                                              # 全部用例（115 个）
 pytest --junitxml=out/junit.xml -q tests/              # 带 junit 报告
 python -m openapi_spec_validator openapi.yaml          # OpenAPI 结构校验
 ```
 
 **关于 `MOCK_MODEL_MODE`**：这是模型桩的行为开关，只在**单元测试内部**使用，不影响默认运行。
 
-- 默认值 `ok`：正常改写、保留全部事实。全部 112 个用例在默认值下即可通过，无需设置任何环境变量。
+- 默认值 `ok`：正常改写、保留全部事实。全部 115 个用例在默认值下即可通过，无需设置任何环境变量。
 - `tests/conftest.py` 的 `make_client(gateway_mode)` 夹具会**在用例内显式传入**模式，
   所以 `pytest -q tests/` 一条命令就能跑全绿，不依赖 shell 环境变量。
 - 若想在 shell 里手动复现某一种桩行为（例如验证「丢失时间 → 重试 → FACT_MISMATCH」），
@@ -115,6 +115,8 @@ Content-Type: application/json
   取不到即 404；跨租户尝试不会新增草稿、不会调用模型、不会入队，也不改动源稿
   （`test_cross_org_attempt_has_no_side_effects` 断言四者皆为零变化）。
 - 签名比较使用 `hmac.compare_digest`（常量时间），不通过响应耗时泄露签名信息。
+- **提示词注入防护**：源稿里若出现 `<<<SOURCE_END>>>` 这类围栏标记，渲染时会被中和成
+  `《SOURCE_END》`，防止提前闭合围栏、让「围栏外」文本变成指令（`tests/test_prompt_injection.py`）。
 
 签名计算（网关侧与 `app/auth.py::sign` 完全一致）：
 
@@ -305,7 +307,7 @@ config/channels.yaml            渠道字数上限（标待确认）
 stubs/model_gateway.py          模型网关桩（含丢失事实的可控模式）
 stubs/review_queue.py           复核队列桩 + 对外发送桩（用于断言零发送）
 scripts/seed.py                 种子数据（3 份草稿，三种状态）
-tests/                          15 个测试文件、112 个用例
+tests/                          16 个测试文件、115 个用例
 alembic/                        迁移
 openapi.yaml                    接口契约
 docker-compose.yml / Dockerfile

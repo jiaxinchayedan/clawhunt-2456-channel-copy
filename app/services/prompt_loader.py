@@ -39,7 +39,28 @@ class PromptTemplate:
         unknown = set(values) - self.declared
         if unknown:
             raise PromptTemplateError(f"渲染出现未声明变量：{sorted(unknown)}")
-        return _VAR_RE.sub(lambda m: str(values[m.group(1)]), self.body)
+        safe = {key: _neutralize(value) for key, value in values.items()}
+        return _VAR_RE.sub(lambda m: str(safe[m.group(1)]), self.body)
+
+
+#: 模板里用来圈定不可信源稿的围栏标记
+FENCE_BEGIN = "<<<SOURCE_BEGIN>>>"
+FENCE_END = "<<<SOURCE_END>>>"
+
+
+def _neutralize(value: object) -> str:
+    """削弱插入值里的围栏标记，防止提前闭合源稿围栏。
+
+    源稿是外部输入。若它自身包含 `<<<SOURCE_END>>>`，直接拼进模板会让
+    「围栏外」的文本变成可执行指令（提示词注入）。这里把围栏标记里的
+    尖括号替换成全角，保留可读性但使其不再是标记。
+    """
+    text = str(value)
+    if FENCE_BEGIN in text or FENCE_END in text:
+        text = text.replace(FENCE_BEGIN, "《SOURCE_BEGIN》").replace(
+            FENCE_END, "《SOURCE_END》"
+        )
+    return text
 
 
 def load_template(path: str | Path, expected_feature_code: str) -> PromptTemplate:
