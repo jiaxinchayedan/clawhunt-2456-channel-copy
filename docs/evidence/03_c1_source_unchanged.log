@@ -2,17 +2,17 @@
 ## 改写前
                   id                  |     status     | parent_job_id |           content_md5            |          updated_at           
 --------------------------------------+----------------+---------------+----------------------------------+-------------------------------
- 00000000-0000-0000-0000-000000000007 | pending_review |               | 9c3c424aaaf4ba070105a3c05ab77bb9 | 2026-12-10 03:34:29.323549+00
+ 00000000-0000-0000-0000-000000000007 | pending_review |               | 9c3c424aaaf4ba070105a3c05ab77bb9 | 2026-12-10 03:38:39.891065+00
 (1 row)
 
 ## 草稿总数（前）
 3
 ## 调用改写
-{"draft_id":"72c9d81e-29db-49bc-bfdb-6dac99c081ae","parent_job_id":"job-0000-0000-0000-0000000007","status":"pending_review","channel":"wechat_article","attempts":1,"error_codes":[],"missing_facts":{},"enqueued":true}
+{"draft_id":"96f8f979-2faf-486c-8295-cbaaedcbf716","parent_job_id":"job-0000-0000-0000-0000000007","status":"pending_review","channel":"wechat_article","attempts":1,"error_codes":[],"missing_facts":{},"enqueued":true}
 ## 改写后（md5 与 updated_at 应与前完全一致）
                   id                  |     status     | parent_job_id |           content_md5            |          updated_at           
 --------------------------------------+----------------+---------------+----------------------------------+-------------------------------
- 00000000-0000-0000-0000-000000000007 | pending_review |               | 9c3c424aaaf4ba070105a3c05ab77bb9 | 2026-12-10 03:34:29.323549+00
+ 00000000-0000-0000-0000-000000000007 | pending_review |               | 9c3c424aaaf4ba070105a3c05ab77bb9 | 2026-12-10 03:38:39.891065+00
 (1 row)
 
 ## 草稿总数（后）
@@ -20,6 +20,6 @@
 ## 新草稿
                   id                  |         parent_job_id         |     status     
 --------------------------------------+-------------------------------+----------------
- 72c9d81e-29db-49bc-bfdb-6dac99c081ae | job-0000-0000-0000-0000000007 | pending_review
+ 96f8f979-2faf-486c-8295-cbaaedcbf716 | job-0000-0000-0000-0000000007 | pending_review
 (1 row)
 

@@ -1,8 +1,8 @@
 # 实跑证据（容器环境）
 
 本目录是**交付前的实际运行记录**，采集环境为 Docker Compose（PostgreSQL 16 + API 容器），
-采集时间 `2026-12-10T03:34:43Z`（UTC，即北京时间 2026-12-10 11:34）。
-代码版本：commit `c293af0`（受控文件 65 个，`SHA256SUMS.txt` 64 条）。
+采集时间 `2026-12-10T03:38:54Z`（UTC，即北京时间 2026-12-10 11:38）。
+代码版本：commit `dd675ad`（受控文件 66 个，`SHA256SUMS.txt` 64 条）。
 
 ## 采集环境
 
@@ -22,8 +22,8 @@ alembic current → 0001_initial (head)
 | `04_c2_fact_mismatch.log` | 标准 2：`drop_time` 入队快照 `attempts=2 error_codes=['FACT_MISMATCH'] missing=['time']`；边界 b、shorten 丢场地、正常模式反例 |
 | `05_c3_target_length.log` | 标准 3：301 超限 → 422 `TARGET_LENGTH_EXCEEDED`；等于 300 → 200；不传 → 200 |
 | `06_c4_rejected.log` | 标准 4：rejected 源稿 → 409 `DRAFT_NOT_REWRITABLE`；同请求对 pending_review → 200 |
-| `07_hard_requirements.log` | 10 个测试文件逐个跑：队列/零发送/金额、租户隔离、六类事实、模板校验、组织映射、落库顺序、请求体边界、事实质量、审核回归、场地定位 |
-| `08_deliverables.log` | 全量 112 用例、junit `tests=112 failures=0 errors=0`、OpenAPI 退出码 0、受控文件数与哈希条目数 |
+| `07_hard_requirements.log` | 11 个测试文件逐个跑：队列/零发送/金额、租户隔离、六类事实、模板校验、组织映射、落库顺序、请求体边界、事实质量、审核回归、场地定位、提示词注入 |
+| `08_deliverables.log` | 全量 115 用例、junit `tests=115 failures=0 errors=0`、OpenAPI 退出码 0、受控文件数与哈希条目数 |
 | `09_verify.log` | 在**全新匿名克隆**上执行 `bash scripts/verify.sh` 的完整输出，退出码 0，14 项断言全 PASS |
 
 ## 复现方式
