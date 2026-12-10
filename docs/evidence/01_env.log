@@ -1,13 +1,13 @@
 # 环境：docker compose（PostgreSQL 16 + API）
-utc=2026-12-10T03:29:42Z
+utc=2026-12-10T03:34:43Z
 
 ## 代码版本
-8bf89acebe9b748326660a3a92e8218840118aa0
+c293af032dbc43b4946f0614c42949b623e94f43
 受控文件数: 65
-SHA256SUMS 条目数: 63
+SHA256SUMS 条目数: 64
 
 ## docker compose ps
-ch2456verify-api-1 ch2456verify-api Up 16 seconds
+ch2456verify-api-1 ch2456verify-api Up 17 seconds
 ch2456verify-db-1 postgres:16 Up 20 seconds (healthy)
 
 ## healthz

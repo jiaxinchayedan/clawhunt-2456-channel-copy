@@ -6,7 +6,7 @@ Docker Compose version v5.4.0
 === 0/6 启动容器（PostgreSQL 16 + API） ===
  Image ch2456verify-api Building 
 #1 [internal] load local bake definitions
-#1 reading from stdin 486B done
+#1 reading from stdin 490B done
 #1 DONE 0.0s
 
 #2 [internal] load build definition from Dockerfile
@@ -24,13 +24,13 @@ Docker Compose version v5.4.0
 #5 DONE 0.0s
 
 #6 [internal] load build context
-#6 transferring context: 370.34kB done
+#6 transferring context: 375.11kB done
 #6 DONE 0.0s
 
-#7 [3/5] COPY requirements.txt requirements-dev.txt ./
+#7 [2/5] WORKDIR /app
 #7 CACHED
 
-#8 [2/5] WORKDIR /app
+#8 [3/5] COPY requirements.txt requirements-dev.txt ./
 #8 CACHED
 
 #9 [4/5] RUN pip install --upgrade pip && pip install -r requirements-dev.txt
@@ -41,7 +41,7 @@ Docker Compose version v5.4.0
 
 #11 exporting to image
 #11 exporting layers 0.0s done
-#11 writing image sha256:2bb5993d157e124463afbf5456221a0d3d66ae48fe474082f0e2bf436648b700 done
+#11 writing image sha256:25f95f9a7415470baccae9af79015da307a4f6b7f5bfa8819f17eab06916a201 done
 #11 naming to docker.io/library/ch2456verify-api done
 #11 DONE 0.0s
 
@@ -101,7 +101,7 @@ openapi.yaml: OK
 [PASS] 六类事实均可提取
 
 === 5/6 文件完整性 ===
-[hash] PASS 63 个文件全部匹配
+[hash] PASS 64 个文件全部匹配
 
 [PASS] 哈希清单一致
 
@@ -114,7 +114,7 @@ total=3 (seeded=3, rewritten=0, created_now=3)
 [PASS] 认证 X-Org-Id 401 -> 401 (期望 401)
 [PASS] 认证 未登记 agent 401 -> 401 (期望 401)
 [PASS] 404 不存在 -> 404 (期望 404)
-[标准1] 响应: {"draft_id":"12128400-d164-4a37-b19c-ce76cce902df","parent_job_id":"job-0000-0000-0000-0000000007","status":"pending_review","channel":"wechat_article","attempts":1,"error_codes":[],"missing_facts":{},"enqueued":true}
+[标准1] 响应: {"draft_id":"def93846-596c-4060-9148-ea60d19468f7","parent_job_id":"job-0000-0000-0000-0000000007","status":"pending_review","channel":"wechat_article","attempts":1,"error_codes":[],"missing_facts":{},"enqueued":true}
 [PASS] 标准1 源稿未变（md5+updated_at 一致），草稿数 4 -> 5
 
 [PASS] 端到端验证完成
