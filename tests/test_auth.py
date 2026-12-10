@@ -147,3 +147,66 @@ def test_cross_org_draft_still_404_with_valid_signature(make_client, make_draft,
     )
     assert response.status_code == 404
     assert response.json()["code"] == "DRAFT_NOT_FOUND"
+
+
+def test_cross_org_attempt_has_no_side_effects(make_client, make_draft, db_session, queue):
+    """跨租户尝试必须零副作用：不新增草稿、不调模型、不入队、不改源稿。
+
+    这条是「A 组织能不能改 B 组织草稿」的直接反证：即使猜中 draft_id，
+    也只是 404，B 组织的数据一行都不动。
+    """
+    import hashlib
+
+    from sqlalchemy import select
+
+    from app.models import Draft
+
+    victim = make_draft(org_id="org-b", content="B 组织的私密草稿内容")
+    victim_sha = hashlib.sha256(victim.content.encode()).hexdigest()
+    victim_updated = victim.updated_at
+    drafts_before = len(db_session.execute(select(Draft)).scalars().all())
+
+    client = make_client("ok")  # 以 org-a 的 agent 1001 身份
+    response = client.post(
+        URL.format(draft_id=victim.id),
+        json={"operation": "formalize"},
+        headers={"X-Agent-Id": "1001"},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "DRAFT_NOT_FOUND"
+
+    drafts_after = len(db_session.execute(select(Draft)).scalars().all())
+    assert drafts_after == drafts_before, "跨租户尝试不得新增草稿"
+    assert client.app.state.gateway.call_count == 0, "跨租户尝试不得调用模型"
+    assert queue.call_count == 0, "跨租户尝试不得入队"
+
+    db_session.expire_all()
+    reloaded = db_session.get(Draft, victim.id)
+    assert hashlib.sha256(reloaded.content.encode()).hexdigest() == victim_sha, "B 组织草稿被改动"
+    assert reloaded.updated_at == victim_updated
+
+
+def test_cross_org_enumeration_all_404(make_client, make_draft):
+    """枚举多个他组织 draft_id，全部 404，且返回体不泄露是否存在。"""
+    others = [make_draft(org_id="org-b", job_id=f"job-b-{i}") for i in range(3)]
+    client = make_client("ok")
+
+    bodies = []
+    for draft in others:
+        response = client.post(
+            URL.format(draft_id=draft.id),
+            json={"operation": "formalize"},
+            headers={"X-Agent-Id": "1001"},
+        )
+        assert response.status_code == 404
+        bodies.append(response.json())
+
+    # 不存在的 id 也返回同样的结构，无法据此区分「存在但不属于我」与「根本不存在」
+    missing = client.post(
+        URL.format(draft_id="00000000-0000-0000-0000-00000000dead"),
+        json={"operation": "formalize"},
+        headers={"X-Agent-Id": "1001"},
+    )
+    assert missing.status_code == 404
+    assert {b["code"] for b in bodies} == {missing.json()["code"]}
