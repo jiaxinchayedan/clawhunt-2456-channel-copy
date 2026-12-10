@@ -49,6 +49,28 @@ def test_time_variants():
     assert extract_times("不写时间") == []
 
 
+def test_time_meridiem_applies_to_numeric_range():
+    """上下午标记在区间之前时，起止时间都要偏移（曾经漏掉，导致下午 2:30 记成 02:30）。"""
+    assert extract_times("下午2:30-5:00") == ["14:30-17:00"]
+    assert extract_times("下午 14:30-17:00") == ["14:30-17:00"], "已是 24 小时制不应再偏移"
+    assert extract_times("晚上7:00-9:00") == ["19:00-21:00"]
+
+
+def test_time_cn_minutes():
+    """「半」「一刻」「三刻」「X分」这类分钟表达不能丢。"""
+    assert extract_times("下午两点半") == ["14:30"]
+    assert extract_times("两点半") == ["02:30"]
+    assert extract_times("下午两点三十分") == ["14:30"]
+    assert extract_times("上午九点一刻") == ["09:15"]
+    assert extract_times("下午三点三刻") == ["15:45"]
+
+
+def test_time_cn_range_with_minutes():
+    """中文数字时间区间：两端都要提取，且都应用上下午标记。"""
+    assert extract_times("下午两点半到五点") == ["14:30", "17:00"]
+    assert extract_times("下午两点到五点") == ["14:00", "17:00"]
+
+
 def test_time_meridiem_not_double_shifted():
     """下午 14:30 不应变成 26:30。"""
     assert extract_times("下午14:30 开始") == ["14:30"]

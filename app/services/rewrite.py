@@ -163,6 +163,11 @@ class RewriteService:
         )
         self.session.add(audit)
 
+        # 先提交，再入队：队列里绝不能出现指向「未落库草稿」的任务。
+        # 若提交失败，异常向上抛出，此时尚未入队，不会留下孤儿任务。
+        self.session.commit()
+        self.session.refresh(new_draft)
+
         queue_item = self.queue.enqueue(
             QueueItem(
                 source_draft_id=source.id,
@@ -176,9 +181,6 @@ class RewriteService:
                 missing_facts=fact_result.missing,
             )
         )
-
-        self.session.commit()
-        self.session.refresh(new_draft)
 
         return RewriteOutcome(
             draft=new_draft,
@@ -230,7 +232,12 @@ class RewriteService:
             )
 
         if target_length is not None:
-            if not isinstance(target_length, int) or target_length <= 0:
+            # bool 是 int 的子类，True 会被当成 1 悄悄放行；必须显式排除
+            if isinstance(target_length, bool) or not isinstance(target_length, int):
+                raise RewriteError(
+                    422, ErrorCode.INVALID_TARGET_LENGTH, "target_length 必须是正整数"
+                )
+            if target_length <= 0:
                 raise RewriteError(
                     422, ErrorCode.INVALID_TARGET_LENGTH, "target_length 必须是正整数"
                 )

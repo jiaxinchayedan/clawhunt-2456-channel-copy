@@ -24,14 +24,16 @@ _DATE_MD_RE = re.compile(r"(?<![\d年])(\d{1,2})\s*月\s*(\d{1,2})\s*日")
 _DATE_ISO_ONLY_RE = re.compile(r"(?<!\d)(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)")
 
 _TIME_RANGE_RE = re.compile(
-    r"(\d{1,2})\s*[:：]\s*(\d{2})\s*[-~～至到]\s*(\d{1,2})\s*[:：]\s*(\d{2})"
+    r"(?<!\d)(\d{1,2})\s*[:：]\s*(\d{2})\s*[-~～至到]\s*(\d{1,2})\s*[:：]\s*(\d{2})(?!\d)"
 )
 _TIME_SINGLE_RE = re.compile(r"(?<!\d)(\d{1,2})\s*[:：]\s*(\d{2})(?!\d)")
+# 中文数字时间：两点半 / 下午两点半 / 下午两点三十分 / 晚上七点
+_TIME_CN_NUM_RE = re.compile(
+    r"(上午|下午|晚上|中午|傍晚)?\s*([一二三四五六七八九十两]{1,3})\s*[点时]"
+    r"(?:\s*(半|一刻|三刻|[一二三四五六七八九十]{1,3}\s*分|\d{1,2}\s*分))?"
+)
 _TIME_CN_RE = re.compile(
     r"(上午|下午|晚上|中午|傍晚)?\s*(\d{1,2})\s*[点时](?:\s*(\d{1,2})\s*分)?"
-)
-_TIME_CN_NUM_RE = re.compile(
-    r"(上午|下午|晚上|中午|傍晚)\s*([一二三四五六七八九十两]{1,3})\s*[点时]"
 )
 
 _CN_DIGITS = {
@@ -90,6 +92,47 @@ def _apply_meridiem(hour: int, meridiem: str | None) -> int:
     return hour
 
 
+#: 上下午标记的最远回看距离（字符）。中文里「下午」紧邻时间，留 6 个字符足够。
+_MERIDIEM_LOOKBACK = 6
+_MERIDIEM_WORDS = ("上午", "下午", "晚上", "中午", "傍晚")
+
+
+def _meridiem_before(text: str, start: int) -> str | None:
+    """回看时间片段之前的一小段文本，取出最近的上下午标记。
+
+    用于「下午2:30-5:00」「下午两点半到五点」这类标记只出现一次、
+    但需要同时作用于起止时间的写法。
+    """
+    window = text[max(0, start - _MERIDIEM_LOOKBACK):start]
+    best: str | None = None
+    best_pos = -1
+    for word in _MERIDIEM_WORDS:
+        pos = window.rfind(word)
+        if pos > best_pos:
+            best, best_pos = word, pos
+    return best
+
+
+def _cn_minute(token: str | None) -> int:
+    """把「半」「一刻」「三刻」「二十分」「30分」这类分钟表达转成分钟数。"""
+    if not token:
+        return 0
+    token = token.strip()
+    if token == "半":
+        return 30
+    if token == "一刻":
+        return 15
+    if token == "三刻":
+        return 45
+    if token.endswith("分"):
+        token = token[:-1].strip()
+    if token.isdigit():
+        value = int(token)
+        return value if 0 <= value <= 59 else 0
+    value = _cn_to_int(token)
+    return value if value is not None and 0 <= value <= 59 else 0
+
+
 def _fmt_time(hour: int, minute: int) -> str:
     return f"{hour:02d}:{minute:02d}"
 
@@ -142,6 +185,10 @@ def extract_times(text: str) -> list[str]:
     for match in _TIME_RANGE_RE.finditer(text):
         h1, m1, h2, m2 = (int(g) for g in match.groups())
         if 0 <= h1 <= 23 and 0 <= h2 <= 23:
+            # 「下午2:30-5:00」的上下午标记在区间之前，需回看一小段前缀
+            meridiem = _meridiem_before(text, match.start())
+            h1 = _apply_meridiem(h1, meridiem)
+            h2 = _apply_meridiem(h2, meridiem)
             found.append(f"{_fmt_time(h1, m1)}-{_fmt_time(h2, m2)}")
             consumed.append(match.span())
 
@@ -149,6 +196,7 @@ def extract_times(text: str) -> list[str]:
         if any(s <= match.start() < e for s, e in consumed):
             continue
         h, m = int(match.group(1)), int(match.group(2))
+        h = _apply_meridiem(h, _meridiem_before(text, match.start()))
         if 0 <= h <= 23 and 0 <= m <= 59:
             found.append(_fmt_time(h, m))
             consumed.append(match.span())
@@ -167,13 +215,14 @@ def extract_times(text: str) -> list[str]:
     for match in _TIME_CN_NUM_RE.finditer(text):
         if any(s <= match.start() < e for s, e in consumed):
             continue
-        meridiem = match.group(1)
+        meridiem = match.group(1) or _meridiem_before(text, match.start())
         hour = _cn_to_int(match.group(2))
         if hour is None:
             continue
         hour = _apply_meridiem(hour, meridiem)
-        if 0 <= hour <= 23:
-            found.append(_fmt_time(hour, 0))
+        minute = _cn_minute(match.group(3))
+        if 0 <= hour <= 23 and 0 <= minute <= 59:
+            found.append(_fmt_time(hour, minute))
             consumed.append(match.span())
 
     return _dedupe(found)

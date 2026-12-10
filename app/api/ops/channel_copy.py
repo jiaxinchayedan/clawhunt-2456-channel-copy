@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Header, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.auth import AuthError, resolve_principal
@@ -22,7 +22,20 @@ class RewriteRequestBody(BaseModel):
 
     operation: str = Field(..., description="formalize / casualize / shorten / expand")
     target_path: str | None = Field(None, description="JSON Pointer，如 /variants/medium")
-    target_length: int | None = Field(None, description="改写后字符上限，须 ≤ 渠道上限")
+    target_length: int | None = Field(
+        None,
+        strict=True,
+        description="改写后字符上限，须 ≤ 渠道上限；只接受整数，布尔值不接受",
+    )
+
+    @field_validator("target_length", mode="before")
+    @classmethod
+    def _reject_bool(cls, value):  # noqa: ANN001
+        # JSON 的 true/false 是 bool，Pydantic 会把它当 1/0 放进 int 字段。
+        # 这里在转换前拦掉，避免 target_length=true 被当成 1 悄悄通过。
+        if isinstance(value, bool):
+            raise ValueError("target_length 必须是整数，不接受布尔值")
+        return value
 
 
 class RewriteResponseBody(BaseModel):

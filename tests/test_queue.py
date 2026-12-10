@@ -84,3 +84,28 @@ def test_fee_text_quoted_not_computed(make_client, make_draft, db_session):
     # 不允许出现推断出来的总额或折扣
     for forbidden in ("共计", "合计", "折后", "优惠价"):
         assert forbidden not in child.content
+
+
+def test_gateway_failure_maps_to_502(make_client, make_draft, queue):
+    """网关不可用应 502，且不产生草稿、不入队、不泄漏内部堆栈。"""
+    from sqlalchemy import select
+
+    from app.models import Draft
+
+    source = make_draft()
+    client = make_client("fail")
+
+    response = client.post(
+        URL.format(draft_id=source.id),
+        json={"operation": "formalize"},
+        headers=HEADERS,
+    )
+
+    assert response.status_code == 502, response.text
+    body = response.json()
+    assert body["code"] == "MODEL_GATEWAY_ERROR"
+    # 不泄漏堆栈/内部路径
+    assert "Traceback" not in body["message"]
+    assert "/app/" not in body["message"]
+    # 不产生草稿、不入队
+    assert queue.call_count == 0
