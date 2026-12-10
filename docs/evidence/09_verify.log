@@ -6,7 +6,7 @@ Docker Compose version v5.4.0
 === 0/6 启动容器（PostgreSQL 16 + API） ===
  Image ch2456verify-api Building 
 #1 [internal] load local bake definitions
-#1 reading from stdin 486B done
+#1 reading from stdin 490B done
 #1 DONE 0.0s
 
 #2 [internal] load build definition from Dockerfile
@@ -17,6 +17,7 @@ Docker Compose version v5.4.0
 #3 DONE 0.0s
 
 #4 [internal] load .dockerignore
+#4 transferring context:
 #4 transferring context: 2B done
 #4 DONE 0.0s
 
@@ -24,7 +25,7 @@ Docker Compose version v5.4.0
 #5 DONE 0.0s
 
 #6 [internal] load build context
-#6 transferring context: 354.85kB done
+#6 transferring context: 358.89kB done
 #6 DONE 0.0s
 
 #7 [2/5] WORKDIR /app
@@ -41,17 +42,17 @@ Docker Compose version v5.4.0
 
 #11 exporting to image
 #11 exporting layers 0.0s done
-#11 writing image sha256:c51fe9d1d523c5a04c0f2e495f4be9e735be68f92880d4886c827c8a2031c384 done
+#11 writing image sha256:e33cc0b67a5ad293ef44ce3e41810701594420e7c7f9b6a59e1f64bd0a4cee0f done
 #11 naming to docker.io/library/ch2456verify-api done
 #11 DONE 0.0s
 
 #12 resolving provenance for metadata file
 #12 DONE 0.0s
  Image ch2456verify-api Built 
- Volume ch2456verify_pgdata Creating 
- Volume ch2456verify_pgdata Creating 
  Network ch2456verify_default Creating 
  Network ch2456verify_default Creating 
+ Volume ch2456verify_pgdata Creating 
+ Volume ch2456verify_pgdata Creating 
  Volume ch2456verify_pgdata Created 
  Volume ch2456verify_pgdata Created 
  Network ch2456verify_default Created 
@@ -113,7 +114,7 @@ total=3 (seeded=3, rewritten=0, created_now=3)
 [PASS] 认证 X-Org-Id 401 -> 401 (期望 401)
 [PASS] 认证 未登记 agent 401 -> 401 (期望 401)
 [PASS] 404 不存在 -> 404 (期望 404)
-[标准1] 响应: {"draft_id":"3b95869b-ee2c-4874-aa5f-8a5fef46d0d6","parent_job_id":"job-0000-0000-0000-0000000007","status":"pending_review","channel":"wechat_article","attempts":1,"error_codes":[],"missing_facts":{},"enqueued":true}
+[标准1] 响应: {"draft_id":"f5de17e1-14b4-4a9f-aa75-a45b15a93426","parent_job_id":"job-0000-0000-0000-0000000007","status":"pending_review","channel":"wechat_article","attempts":1,"error_codes":[],"missing_facts":{},"enqueued":true}
 [PASS] 标准1 源稿未变（md5+updated_at 一致），草稿数 4 -> 5
 
 [PASS] 端到端验证完成
