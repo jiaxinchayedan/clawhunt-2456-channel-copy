@@ -18,22 +18,36 @@ pass() { printf '\n[PASS] %s\n' "$1"; }
 step() { printf '\n=== %s ===\n' "$1"; }
 
 step "环境"
-python --version
+# 解释器自动探测：宿主机可能只有 python3（多数 Linux 发行版），
+# 容器/虚拟环境里通常是 python。
+PY=""
+for cand in python3 python; do
+  if command -v "$cand" >/dev/null 2>&1; then
+    PY="$cand"
+    break
+  fi
+done
+if [ -z "$PY" ]; then
+  echo "未找到 python3 或 python，请先安装 Python 3.11+" >&2
+  exit 1
+fi
+echo "使用解释器: $PY"
+"$PY" --version
 if [ "$MODE" = "docker" ]; then
   docker --version
   docker compose version
 fi
 
 step "1/6 OpenAPI 契约校验"
-python -m openapi_spec_validator openapi.yaml
+"$PY" -m openapi_spec_validator openapi.yaml
 pass "openapi.yaml 结构合法"
 
 step "2/6 全量单元测试（含反例与认证攻击用例）"
-python -m pytest -p no:warnings -q tests/
+"$PY" -m pytest -p no:warnings -q tests/
 pass "pytest 全绿"
 
 step "3/6 模板加载校验（feature_code + 变量双向声明）"
-python -c "
+"$PY" -c "
 from pathlib import Path
 from app.services.prompt_loader import load_template
 t = load_template(Path('prompts/ops/copy_rewrite/v1.md'), 'ops.copy.rewrite')
@@ -43,7 +57,7 @@ print('[loader] PASS')
 pass "模板变量声明与引用一致"
 
 step "4/6 事实六类提取冒烟"
-python -c "
+"$PY" -c "
 from app.services.fact_check import extract_facts
 text = '活动时间：2026-03-18 14:30-17:00。地点：厦门国际会展中心 3 层 A 厅。嘉宾：林晓峰。费用：免费。报名 {{signup_link}}'
 f = extract_facts(text)
@@ -80,8 +94,8 @@ else
   export DATABASE_URL="sqlite+pysqlite:///./data/verify.db"
   mkdir -p data
   rm -f data/verify.db
-  python scripts/seed.py
-  python -m pytest -p no:warnings -q tests/
+  "$PY" scripts/seed.py
+  "$PY" -m pytest -p no:warnings -q tests/
   echo "[local] PASS（sqlite 路径已验证；端到端 HTTP 请用 --local 后手工 uvicorn）"
 fi
 pass "端到端验证完成"
