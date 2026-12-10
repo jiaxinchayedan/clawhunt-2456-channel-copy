@@ -1,9 +1,9 @@
-# 标准 4：源草稿为 rejected 返回 409
-## seed 草稿 ...0009 状态
+# 标准 4：rejected 409
+## 源稿状态
  rejected
 
 ## 请求
 HTTP/1.1 409 Conflict
 {"code":"DRAFT_NOT_REWRITABLE","message":"源草稿状态为 rejected，仅 pending_review / effective 可改写"}
-## 反例：同请求对 pending_review（...0007）应 200
+## 反例 pending_review 应 200
 HTTP 200

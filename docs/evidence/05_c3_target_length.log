@@ -1,8 +1,8 @@
-# 标准 3：target_length 超过渠道上限返回 422
-## community 上限=300，传 301
+# 标准 3：target_length 超限 422（community 上限 300）
+## 301
 HTTP/1.1 422 Unprocessable Content
 {"code":"TARGET_LENGTH_EXCEEDED","message":"target_length=301 超过渠道 community 上限 300"}
-## 边界 c：等于上限 300 应 200
+## 300 应 200
 HTTP 200
-## 边界 c：不传 target_length 应 200
+## 不传应 200
 HTTP 200

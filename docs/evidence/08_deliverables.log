@@ -1,45 +1,7 @@
-# 全量回归 + junit + OpenAPI + 交付物清单
-...................................................                      [100%]
-tests= 51 failures= 0 errors= 0
+# 全量回归 + junit + OpenAPI + verify.sh
+..........................................................               [100%]
+-------------------- generated xml file: /app/out/junit.xml --------------------
+tests= 58 failures= 0 errors= 0
 openapi.yaml: OK
 openapi_exit=0
-app/api/ops:
-__init__.py
-__pycache__
-channel_copy.py
-
-app/services:
-__init__.py
-__pycache__
-fact_check.py
-json_pointer.py
-prompt_loader.py
-rewrite.py
-
-config:
-channels.yaml
-
-prompts/ops/copy_rewrite:
-v1.md
-
-scripts:
-seed.py
-
-stubs:
-__init__.py
-__pycache__
-model_gateway.py
-review_queue.py
-
-tests:
-__pycache__
-conftest.py
-test_auth.py
-test_contract.py
-test_fact_mismatch.py
-test_facts.py
-test_new_draft.py
-test_prompt_and_pointer.py
-test_queue.py
-test_status.py
-test_target_length.py
+## verify.sh
