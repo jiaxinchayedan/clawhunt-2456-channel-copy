@@ -111,10 +111,50 @@ step "6/6 端到端（$MODE）"
 if [ "$MODE" = "docker" ]; then
   docker compose exec -T api python scripts/seed.py
   B=http://localhost:8000/api/ops/channel-copy
-  echo "[标准3] 超限 -> $(curl -s -o /dev/null -w '%{http_code}' --json '{"operation":"shorten","target_length":301}' -H 'X-Agent-Id: 1001' $B/00000000-0000-0000-0000-000000000008/rewrite) (期望 422)"
-  echo "[标准4] rejected -> $(curl -s -o /dev/null -w '%{http_code}' --json '{"operation":"formalize"}' -H 'X-Agent-Id: 1001' $B/00000000-0000-0000-0000-000000000009/rewrite) (期望 409)"
-  echo "[认证] 带 X-Org-Id -> $(curl -s -o /dev/null -w '%{http_code}' --json '{"operation":"formalize"}' -H 'X-Agent-Id: 1001' -H 'X-Org-Id: org-b' $B/00000000-0000-0000-0000-000000000007/rewrite) (期望 401)"
-  echo "[标准1] 正常改写 -> $(curl -s --json '{"operation":"formalize"}' -H 'X-Agent-Id: 1001' $B/00000000-0000-0000-0000-000000000007/rewrite)"
+
+  # 断言而非打印：任何一项不符即失败
+  check_code() {
+    local label="$1" expect="$2" method_url="$3" body="$4"
+    shift 4
+    local got
+    got=$(curl -s -o /dev/null -w '%{http_code}' --json "$body" "$@" "$method_url")
+    if [ "$got" = "$expect" ]; then
+      echo "[PASS] $label -> $got (期望 $expect)"
+    else
+      echo "[FAIL] $label -> $got (期望 $expect)" >&2
+      exit 1
+    fi
+  }
+
+  check_code "标准3 超限 422" 422 "$B/00000000-0000-0000-0000-000000000008/rewrite" \
+    '{"operation":"shorten","target_length":301}' -H 'X-Agent-Id: 1001'
+  check_code "标准3 等于上限 200" 200 "$B/00000000-0000-0000-0000-000000000008/rewrite" \
+    '{"operation":"shorten","target_length":300}' -H 'X-Agent-Id: 1001'
+  check_code "标准4 rejected 409" 409 "$B/00000000-0000-0000-0000-000000000009/rewrite" \
+    '{"operation":"formalize"}' -H 'X-Agent-Id: 1001'
+  check_code "认证 X-Org-Id 401" 401 "$B/00000000-0000-0000-0000-000000000007/rewrite" \
+    '{"operation":"formalize"}' -H 'X-Agent-Id: 1001' -H 'X-Org-Id: org-b'
+  check_code "认证 未登记 agent 401" 401 "$B/00000000-0000-0000-0000-000000000007/rewrite" \
+    '{"operation":"formalize"}' -H 'X-Agent-Id: 9999'
+  check_code "404 不存在" 404 "$B/00000000-0000-0000-0000-0000000000ff/rewrite" \
+    '{"operation":"formalize"}' -H 'X-Agent-Id: 1001'
+
+  # 标准 1：改写前后源稿 md5 与 updated_at 必须一致、草稿数 +1
+  before=$(docker compose exec -T db psql -U ops -d channel_copy -t -A -c \
+    "select md5(content)||'|'||updated_at from drafts where id='00000000-0000-0000-0000-000000000007';")
+  before_n=$(docker compose exec -T db psql -U ops -d channel_copy -t -A -c "select count(*) from drafts;")
+  resp=$(curl -s --json '{"operation":"formalize"}' -H 'X-Agent-Id: 1001' \
+    "$B/00000000-0000-0000-0000-000000000007/rewrite")
+  after=$(docker compose exec -T db psql -U ops -d channel_copy -t -A -c \
+    "select md5(content)||'|'||updated_at from drafts where id='00000000-0000-0000-0000-000000000007';")
+  after_n=$(docker compose exec -T db psql -U ops -d channel_copy -t -A -c "select count(*) from drafts;")
+  echo "[标准1] 响应: $resp"
+  if [ "$before" = "$after" ] && [ "$after_n" -eq $((before_n + 1)) ]; then
+    echo "[PASS] 标准1 源稿未变（md5+updated_at 一致），草稿数 $before_n -> $after_n"
+  else
+    echo "[FAIL] 标准1 源稿被改动或草稿数未 +1（$before_n -> $after_n）" >&2
+    exit 1
+  fi
 else
   run_py scripts/seed.py
   run_py -m pytest -p no:warnings -q tests/

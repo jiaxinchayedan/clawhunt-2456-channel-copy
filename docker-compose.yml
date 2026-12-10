@@ -26,9 +26,11 @@ services:
       APP_ENV: docker
       # ok / drop_time / drop_time_once / drop_venue / fail
       MOCK_MODEL_MODE: ${MOCK_MODEL_MODE:-ok}
-      # Agent → 组织映射。必须由部署方通过环境变量提供，仓库不内置任何真实映射；
-      # 留空则所有 agent 一律 401（安全默认，不会意外放行）。
-      AGENT_ORG_MAP: ${AGENT_ORG_MAP:-{}}
+      # Agent → 组织映射。
+      # 下面只是**演示默认值**，方便 clone 后直接跑通；生产部署必须用环境变量覆盖
+      # （例如 AGENT_ORG_MAP='{"<agent_id>": "<org_id>"}' docker compose up -d）。
+      # 应用层不带任何内置映射：非 local/dev/test 环境且未提供该变量时，所有 agent 一律 401。
+      AGENT_ORG_MAP: '${AGENT_ORG_MAP:-{"1001": "org-a"}}'
       # 生产必须配；留空则退化为开发模式（只认 X-Agent-Id，仅限本地/内网）
       GATEWAY_SHARED_SECRET: ${GATEWAY_SHARED_SECRET:-}
       GATEWAY_MAX_SKEW_SECONDS: "300"
