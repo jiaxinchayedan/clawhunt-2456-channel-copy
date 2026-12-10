@@ -9,3 +9,6 @@ Dockerfile text eol=lf
 *.ini text eol=lf
 *.mako text eol=lf
 *.json text eol=lf
+
+# 证据日志同样强制 LF（否则 sha256sum 校验在 Linux 侧失败）
+*.log text eol=lf
