@@ -1,9 +1,14 @@
 # 环境：docker compose（PostgreSQL 16 + API）
-utc=2026-12-10T01:25:50Z
+utc=2026-12-10T02:18:00Z
 
-## ps
-v2456-api-1 v2456-api Up 16 seconds
-v2456-db-1 postgres:16 Up 20 seconds (healthy)
+## 代码版本
+363c5d1a77d326f437aa01099824b9784b2dc9f2
+受控文件数: 64
+SHA256SUMS 条目数: 63
+
+## docker compose ps
+ch2456verify-api-1 ch2456verify-api Up 17 seconds
+ch2456verify-db-1 postgres:16 Up 21 seconds (healthy)
 
 ## healthz
 {"status":"ok","service":"channel-copy-rewrite","version":"1.0.0","template_version":"v1","mock_model_mode":"ok","env":"docker"}

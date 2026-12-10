@@ -2,9 +2,13 @@
 ## 带 X-Org-Id 伪造组织
 HTTP/1.1 401 Unauthorized
 {"code":"CLIENT_ORG_FORBIDDEN","message":"不接受客户端指定组织；组织由网关注入的身份映射得出"}
+## 空 X-Org-Id 也要拒绝
+HTTP 401
 ## 未登记 agent
 HTTP/1.1 401 Unauthorized
 ## 无身份头
 HTTP 401
 ## 不存在/跨组织草稿
 HTTP 404
+## target_length=true（布尔不得当 1）
+HTTP/1.1 422 Unprocessable Content

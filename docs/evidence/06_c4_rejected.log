@@ -1,7 +1,6 @@
 # 标准 4：rejected 409
 ## 源稿状态
- rejected
-
+rejected
 ## 请求
 HTTP/1.1 409 Conflict
 {"code":"DRAFT_NOT_REWRITABLE","message":"源草稿状态为 rejected，仅 pending_review / effective 可改写"}

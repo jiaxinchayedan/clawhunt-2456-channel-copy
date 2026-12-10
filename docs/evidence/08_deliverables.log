@@ -1,7 +1,9 @@
-# 全量回归 + junit + OpenAPI + verify.sh
-..........................................................               [100%]
+# 全量回归 + junit + OpenAPI
+........................................................................ [ 67%]
+...................................                                      [100%]
 -------------------- generated xml file: /app/out/junit.xml --------------------
-tests= 58 failures= 0 errors= 0
+tests= 107 failures= 0 errors= 0
 openapi.yaml: OK
 openapi_exit=0
-## verify.sh
+## 受控文件数: 64
+## SHA256SUMS 条目数: 63

@@ -4,5 +4,5 @@ QUEUE_SNAPSHOT attempts=2 error_codes=['FACT_MISMATCH'] missing=['time'] status=
 .                                                                        [100%]
 ## shorten 丢场地
 .                                                                        [100%]
-## 反例 ok 模式 3 用例
+## 反例 ok 模式该文件全部用例
 ....                                                                     [100%]
