@@ -30,7 +30,9 @@ class ErrorCode(str, Enum):
 
 #: 检查问题码。FACT_MISMATCH 固定为 error 级。
 ISSUE_FACT_MISMATCH = "FACT_MISMATCH"
+ISSUE_TARGET_LENGTH_EXCEEDED = "TARGET_LENGTH_EXCEEDED"
 ISSUE_LEVEL_ERROR = "error"
+ISSUE_LEVEL_WARNING = "warning"
 
 #: 事实类别（顺序即 README 与 meta.facts 的展示顺序）。
 FACT_KEYS = ("date", "time", "venue", "fee_text", "signup_link", "guests")

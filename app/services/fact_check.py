@@ -144,16 +144,30 @@ def _normalize_date(year: int, month: int, day: int) -> str:
 # ---------------------------------------------------------------- 提取
 
 
-def _as_str_list(value: object) -> list[str]:
+def _as_str_list(value: object, *, split: bool = False) -> list[str]:
+    """把结构化字段值规整成字符串列表。
+
+    `split` 控制是否按分隔符拆分，默认**不拆**：
+    - fee_text「￥199/人」、venue「厦门国际会展中心 3 层 A 厅」这类是**标量**，
+      按 `/`、空格拆开会得到「￥199」「人」「3」「层」等碎片，
+      导致校验退化成「只要碎片出现过就算保留」，语义被推翻也发现不了。
+    - 只有明确的多值字段（如 guests「张伟、李娜」）才传 `split=True`。
+    """
     if value is None:
         return []
     if isinstance(value, str):
-        parts = [p.strip() for p in _SPLIT_RE.split(value) if p.strip()]
-        return parts or ([value.strip()] if value.strip() else [])
+        text = value.strip()
+        if not text:
+            return []
+        if not split:
+            return [text]
+        parts = [p.strip() for p in _SPLIT_RE.split(text) if p.strip()]
+        return parts or [text]
     if isinstance(value, (list, tuple, set)):
         out: list[str] = []
         for item in value:
-            out.extend(_as_str_list(item))
+            # 列表里的每个元素都是独立值，不再二次拆分
+            out.extend(_as_str_list(item, split=False))
         return out
     return [str(value).strip()]
 
@@ -249,7 +263,8 @@ def extract_signup_links(text: str) -> list[str]:
 def extract_guests(text: str) -> list[str]:
     found: list[str] = []
     for match in _GUEST_LABEL_RE.finditer(text):
-        found.extend(_as_str_list(match.group(1)))
+        # 嘉宾是明确的多值字段：「张伟、李娜」要拆成两个人
+        found.extend(_as_str_list(match.group(1), split=True))
     if not found:
         found.extend(m.group(1) for m in _GUEST_TITLE_RE.finditer(text))
     return _dedupe([g.strip(" 　·") for g in found if g.strip(" 　·")])
@@ -295,7 +310,8 @@ def extract_facts(text: str, content_json: Mapping | None = None) -> dict[str, l
         "guests": payload.get("guests") or payload.get("guest"),
     }
     for key, value in structured.items():
-        values = _as_str_list(value)
+        # 只有 guests 是多值字段，其余五类都是标量，不能按分隔符拆
+        values = _as_str_list(value, split=(key == "guests"))
         if key == "date":
             values = _normalize_structured_dates(values)
         elif key == "time":
@@ -378,6 +394,61 @@ def required_facts(operation: str) -> tuple[str, ...]:
     return tuple(FACT_KEYS)
 
 
+#: 否定/作废语境标记。事实出现在这些词的邻近窗口里，说明它已被推翻，
+#: 不能算「保留」——否则把源值抄进「以上均已作废」的句子里就能骗过校验。
+_NEGATION_MARKERS = (
+    "已取消", "取消", "作废", "已作废", "失效", "无效",
+    "改期", "延期", "不再", "旧信息", "旧价", "过期", "不再使用",
+    "已变更", "改到", "调整为", "暂停",
+)
+
+#: 判断否定语境时，事实值前后各看多少字符
+_NEGATION_WINDOW = 20
+
+
+def _in_negation_context(haystack: str, value: str) -> bool:
+    """事实值的所有出现位置是否都处于否定/作废语境。
+
+    返回 True 表示「每次出现都在否定语境里」，即该事实实际上已被推翻。
+    只要有一处出现在正常语境，就认为事实仍然成立。
+    """
+    if not value:
+        return False
+    start = 0
+    found_any = False
+    while True:
+        pos = haystack.find(value, start)
+        if pos < 0:
+            break
+        found_any = True
+        window_start = max(0, pos - _NEGATION_WINDOW)
+        window_end = min(len(haystack), pos + len(value) + _NEGATION_WINDOW)
+        window = haystack[window_start:window_end]
+        if not any(marker in window for marker in _NEGATION_MARKERS):
+            return False  # 有一处正常语境，事实成立
+        start = pos + len(value)
+    # 完全没出现，或所有出现都在否定语境
+    return found_any
+
+
+def _dates_equivalent(expected: str, candidates: Iterable[str]) -> bool:
+    """判断期望日期是否被候选日期覆盖，只允许「无年份 → 补全年份」这一个方向。
+
+    源稿写「3月18日」（记为 `--03-18`）、改写补全为「2026年3月18日」
+    （`2026-03-18`），语义相同，不算丢失。
+
+    反向不算：源稿有年份、改写丢了年份属于信息缺失，仍判丢失；
+    年份被改（2026 → 2027）也必须判丢失，不能只看月日。
+    """
+    candidates = list(candidates)
+    if expected in candidates:
+        return True
+    if not expected.startswith("--"):
+        return False
+    expected_md = expected[-5:]
+    return any(candidate[-5:] == expected_md for candidate in candidates)
+
+
 def check_facts(
     source_facts: Mapping[str, list[str]],
     rewritten_text: str,
@@ -386,8 +457,9 @@ def check_facts(
 ) -> FactCheckResult:
     """比对改写结果是否保住了源稿事实。
 
-    判定：源值在结果提取集合中命中，或结果全文直接包含源值原文，均算保留。
-    这样改写换措辞不会被误判，但真正删掉日期/时间/场地就会暴露。
+    判定：源值在结果提取集合中命中，或结果全文包含源值原文且不在否定语境中。
+    换措辞不会被误判（结构化提取负责归一），但删掉、或把事实写进
+    「已取消 / 已作废 / 已改期」这类否定句里，都会暴露为丢失。
     """
     result_facts = extract_facts(rewritten_text, rewritten_content_json)
     required = required_facts(operation)
@@ -401,7 +473,20 @@ def check_facts(
         if not expected:
             continue
         actual = set(result_facts.get(key) or [])
-        lost = [value for value in expected if value not in actual and value not in haystack]
+        lost: list[str] = []
+        for value in expected:
+            # 否定语境优先于「提取命中」：值被抄进「已作废」句子里时，
+            # 提取器照样能提取到它，但那不叫保留事实。
+            if _in_negation_context(haystack, value):
+                lost.append(value)
+                continue
+            if key == "date" and _dates_equivalent(value, actual):
+                continue
+            if value in actual:
+                continue
+            if value in haystack:
+                continue
+            lost.append(value)
         if lost:
             missing[key] = lost
 

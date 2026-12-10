@@ -158,6 +158,10 @@ paths:
                   value:
                     code: TARGET_LENGTH_EXCEEDED
                     message: target_length=301 超过渠道 community 上限 300
+                invalid_target_length:
+                  value:
+                    code: INVALID_TARGET_LENGTH
+                    message: target_length 必须是正整数
                 invalid_operation:
                   value:
                     code: INVALID_OPERATION
@@ -166,12 +170,38 @@ paths:
                   value:
                     code: INVALID_TARGET_PATH
                     message: "路径不存在：'/variants/missing'"
-        "502":
-          description: 模型网关不可用
+                array_target_path:
+                  value:
+                    code: INVALID_TARGET_PATH
+                    message: "/variants/list/0 不可写入（仅支持对象字段，不支持数组元素）"
+                channel_not_configured:
+                  value:
+                    code: CHANNEL_NOT_CONFIGURED
+                    message: 渠道 unknown_channel 未配置字数上限
+                invalid_request:
+                  value:
+                    code: INVALID_REQUEST
+                    message: 请求体不合法
+        "500":
+          description: |
+            服务端配置错误（`AUTH_MISCONFIGURED`）。典型场景：非开发环境未配置
+            `GATEWAY_SHARED_SECRET`，为避免明文信任身份而 fail-closed。
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+              example:
+                code: AUTH_MISCONFIGURED
+                message: 非开发环境未配置 GATEWAY_SHARED_SECRET，拒绝明文身份
+        "502":
+          description: 模型网关不可用（`MODEL_GATEWAY_ERROR`）
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                code: MODEL_GATEWAY_ERROR
+                message: 模型网关不可用
 
 components:
   schemas:

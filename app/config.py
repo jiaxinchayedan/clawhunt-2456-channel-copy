@@ -21,7 +21,7 @@ def database_url() -> str:
     return os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL)
 
 
-def _is_dev_env() -> bool:
+def is_dev_env() -> bool:
     return (os.environ.get("APP_ENV") or "local").strip().lower() in ("local", "dev", "test")
 
 
@@ -51,7 +51,7 @@ def agent_org_map() -> dict[str, str]:
                 raise RuntimeError(f"AGENT_ORG_MAP 存在空键或空值：{key!r} -> {value!r}")
             cleaned[str(key).strip()] = str(value).strip()
         return cleaned
-    if _is_dev_env():
+    if is_dev_env():
         return dict(DEV_AGENT_ORG_MAP)
     return {}
 

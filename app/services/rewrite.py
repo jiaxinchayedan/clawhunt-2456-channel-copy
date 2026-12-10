@@ -22,6 +22,8 @@ from sqlalchemy.orm import Session
 from app.contract import (
     ISSUE_FACT_MISMATCH,
     ISSUE_LEVEL_ERROR,
+    ISSUE_LEVEL_WARNING,
+    ISSUE_TARGET_LENGTH_EXCEEDED,
     OPERATIONS,
     TEMPLATE_RELATIVE_PATH,
     ErrorCode,
@@ -101,7 +103,11 @@ class RewriteService:
         )
 
         limit = channel_limit if target_length is None else min(target_length, channel_limit)
-        facts = extract_facts(working_text, source.content_json)
+        # 按 target_path 局部改写时，只以被改写节点的文本为准取事实；
+        # 否则整份 content_json 的结构化 date/time 会被当成「必须出现在节点里」，
+        # 而节点本来就不含它们，导致 100% 误报 FACT_MISMATCH。
+        facts_source = None if resolved_path else source.content_json
+        facts = extract_facts(working_text, facts_source)
 
         attempts = 0
         fact_result = None
@@ -120,6 +126,16 @@ class RewriteService:
                 break
 
         assert fact_result is not None
+        # 长度兜底：桩会自己裁剪，但真实网关不保证遵守 target_length。
+        # 超限则截断，并记一条 warning 级问题，避免把超长文案落库后才发现。
+        length_issue = None
+        if limit is not None and len(rewritten) > limit:
+            length_issue = {
+                "code": ISSUE_TARGET_LENGTH_EXCEEDED,
+                "returned": len(rewritten),
+                "limit": limit,
+            }
+            rewritten = rewritten[:limit]
         new_draft = self._create_draft(
             source=source,
             operation=operation,
@@ -144,6 +160,23 @@ class RewriteService:
                     level=ISSUE_LEVEL_ERROR,
                     message="改写结果未保留源稿事实，需人工复核",
                     detail={"missing_facts": fact_result.missing, "attempts": attempts},
+                    created_by=actor,
+                )
+            )
+
+        if length_issue is not None:
+            self.session.add(
+                LintIssue(
+                    org_id=org_id,
+                    site_id=source.site_id,
+                    draft_id=new_draft.id,
+                    code=ISSUE_TARGET_LENGTH_EXCEEDED,
+                    level=ISSUE_LEVEL_WARNING,
+                    message=(
+                        f"模型返回 {length_issue['returned']} 字符，超过上限 "
+                        f"{length_issue['limit']}，已截断"
+                    ),
+                    detail=length_issue,
                     created_by=actor,
                 )
             )
@@ -266,6 +299,18 @@ class RewriteService:
                 raise RewriteError(
                     422, ErrorCode.INVALID_TARGET_PATH, f"{target_path} 指向的不是文本节点"
                 )
+            # 在调用模型之前先试写一次，确认该路径真的可写。
+            # 否则数组元素（如 /variants/list/0）能通过读取校验，
+            # 却在落库阶段抛 PointerError，变成 500 且模型已被调用（有副作用）。
+            probe = copy.deepcopy(document)
+            try:
+                json_pointer.set_value(probe, target_path, node)
+            except json_pointer.PointerError as exc:
+                raise RewriteError(
+                    422,
+                    ErrorCode.INVALID_TARGET_PATH,
+                    f"{target_path} 不可写入（仅支持对象字段，不支持数组元素）：{exc}",
+                ) from exc
             resolved_path = target_path
             working_text = node
 

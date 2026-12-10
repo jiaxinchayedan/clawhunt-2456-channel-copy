@@ -27,7 +27,7 @@ import os
 import time
 from dataclasses import dataclass
 
-from app.config import org_for_agent
+from app.config import is_dev_env, org_for_agent
 
 DEFAULT_MAX_SKEW_SECONDS = 300
 TIMESTAMP_SKEW_ENV = "GATEWAY_MAX_SKEW_SECONDS"
@@ -115,7 +115,9 @@ def resolve_principal(
 
     顺序：先拒绝客户端自带的 org 头，再按是否配置密钥决定走签名还是开发模式。
     """
-    if org_header:
+    # 用 is not None 而非真值判断：空串同样是「客户端试图指定组织」，
+    # 不能让 `X-Org-Id: ""` 悄悄绕过这条限制。
+    if org_header is not None:
         # 组织只能由服务端映射，客户端不得指定
         raise AuthError(
             "CLIENT_ORG_FORBIDDEN",
@@ -137,6 +139,14 @@ def resolve_principal(
             )
         authenticated_by = "gateway_signature"
     else:
+        # 未配置密钥 = 明文信任 X-Agent-Id。生产环境必须 fail-closed，
+        # 否则任何人带一个 agent 标识就能读写该组织的草稿。
+        if not is_dev_env():
+            raise AuthError(
+                "AUTH_MISCONFIGURED",
+                "非开发环境未配置 GATEWAY_SHARED_SECRET，拒绝明文身份；"
+                "请配置密钥后由网关注入 X-Gateway-Auth",
+            )
         if not agent_header or not agent_header.strip():
             raise AuthError("UNAUTHORIZED_AGENT", "缺少 X-Agent-Id")
         agent_id = agent_header.strip()

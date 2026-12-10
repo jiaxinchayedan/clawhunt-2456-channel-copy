@@ -42,14 +42,14 @@ PostgreSQL 模式必须显式 `alembic upgrade head`，避免与迁移撞表。
 ### 1.3 测试
 
 ```bash
-pytest -q                                              # 全部用例（58 个）
+pytest -q                                              # 全部用例（99 个）
 pytest --junitxml=out/junit.xml -q tests/              # 带 junit 报告
 python -m openapi_spec_validator openapi.yaml          # OpenAPI 结构校验
 ```
 
 **关于 `MOCK_MODEL_MODE`**：这是模型桩的行为开关，只在**单元测试内部**使用，不影响默认运行。
 
-- 默认值 `ok`：正常改写、保留全部事实。全部 58 个用例在默认值下即可通过，无需设置任何环境变量。
+- 默认值 `ok`：正常改写、保留全部事实。全部 99 个用例在默认值下即可通过，无需设置任何环境变量。
 - `tests/conftest.py` 的 `make_client(gateway_mode)` 夹具会**在用例内显式传入**模式，
   所以 `pytest -q tests/` 一条命令就能跑全绿，不依赖 shell 环境变量。
 - 若想在 shell 里手动复现某一种桩行为（例如验证「丢失时间 → 重试 → FACT_MISMATCH」），
@@ -158,10 +158,11 @@ hmac.new(secret.encode(), f"{agent_id}:{timestamp}".encode(), hashlib.sha256).he
 | 401 | `INVALID_GATEWAY_AUTH` | 签名格式错或签名不匹配 |
 | 401 | `STALE_GATEWAY_AUTH` | 签名时间戳超出 ±300 秒窗口（重放） |
 | 401 | `AGENT_ID_MISMATCH` | `X-Agent-Id` 与网关签名中的身份不一致 |
+| 500 | `AUTH_MISCONFIGURED` | 非开发环境未配置 `GATEWAY_SHARED_SECRET`（fail-closed，不带病上线） |
 | 404 | `DRAFT_NOT_FOUND` | 草稿不存在，或不属于当前组织 |
 | 409 | `DRAFT_NOT_REWRITABLE` | 源草稿状态不是 `pending_review` / `effective` |
 | 422 | `INVALID_OPERATION` | `operation` 不在四个取值内 |
-| 422 | `INVALID_TARGET_PATH` | 指针语法错、路径不存在、指向非文本节点、源稿无 `content_json` |
+| 422 | `INVALID_TARGET_PATH` | 指针语法错、路径不存在、指向非文本节点、指向数组元素（不可写）、源稿无 `content_json` |
 | 422 | `INVALID_TARGET_LENGTH` | `target_length` 非正整数 |
 | 422 | `TARGET_LENGTH_EXCEEDED` | `target_length` 超过渠道上限 |
 | 422 | `CHANNEL_NOT_CONFIGURED` | 渠道未在 `config/channels.yaml` 配置上限 |
@@ -192,8 +193,12 @@ hmac.new(secret.encode(), f"{agent_id}:{timestamp}".encode(), hashlib.sha256).he
 
 - `formalize` / `casualize` / `expand`：六类事实**全部**保留
 - `shorten`：只强制**日期、时间、报名占位符**（场地、费用、嘉宾允许丢）
-- 判定为「命中」的条件是二者之一：① 结果提取集合里有该值；② 结果全文直接包含源值原文
+- 判定为「命中」需同时满足：① 不在否定语境中；② 结果提取集合里有该值，或结果全文包含源值原文
   —— 换措辞不算丢事实，真正删掉才会暴露
+- **否定语境检测**：事实值若只出现在「已取消 / 已作废 / 已改期 / 不再使用 / 旧信息」等标记的
+  前后 20 字符窗口内，视为该事实已被推翻，判为丢失。否则把源值抄进作废句就能骗过校验
+- **日期等价规则**：只允许「无年份 → 补全年份」这一个方向（`3月18日` 与 `2026年3月18日` 等价）；
+  反过来丢年份、或年份被改，仍判丢失
 - 不通过 → 自动重试 **1 次**（共 2 次调用）→ 仍不通过 → 草稿写入 error 级
   `FACT_MISMATCH` 检查问题（`detail.missing_facts` 列出缺失项）并入复核队列
 
@@ -294,7 +299,7 @@ config/channels.yaml            渠道字数上限（标待确认）
 stubs/model_gateway.py          模型网关桩（含丢失事实的可控模式）
 stubs/review_queue.py           复核队列桩 + 对外发送桩（用于断言零发送）
 scripts/seed.py                 种子数据（3 份草稿，三种状态）
-tests/                          11 个测试文件、58 个用例
+tests/                          14 个测试文件、99 个用例
 alembic/                        迁移
 openapi.yaml                    接口契约
 docker-compose.yml / Dockerfile
