@@ -37,6 +37,9 @@ ISSUE_LEVEL_WARNING = "warning"
 #: 事实类别（顺序即 README 与 meta.facts 的展示顺序）。
 FACT_KEYS = ("date", "time", "venue", "fee_text", "signup_link", "guests")
 
+#: 场地定位（楼层/厅室）。与 venue 分开比对，避免「同一场馆换厅」被漏掉。
+VENUE_DETAIL_KEY = "venue_detail"
+
 #: shorten 时必须保留的最小事实集合。
 SHORTEN_REQUIRED_FACTS = ("date", "time", "signup_link")
 

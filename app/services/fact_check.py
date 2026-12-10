@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Iterable, Mapping
 
-from app.contract import FACT_KEYS, SHORTEN_REQUIRED_FACTS
+from app.contract import FACT_KEYS, SHORTEN_REQUIRED_FACTS, VENUE_DETAIL_KEY
 
 SIGNUP_PLACEHOLDER = "{{signup_link}}"
 
@@ -242,11 +242,54 @@ def extract_times(text: str) -> list[str]:
     return _dedupe(found)
 
 
+#: 楼层/厅室定位，例如「3 层」「三楼」「A 厅」「B 座」「2 号馆」。
+#: 场地校验必须带上它：只比主体名会漏掉「同一场馆换厅」这种最常见的改场地形式。
+_VENUE_DETAIL_RE = re.compile(
+    r"(\d{1,2}\s*[层楼]|[一二三四五六七八九十]{1,2}\s*[层楼]"
+    r"|[A-Za-z]\s*[厅室馆座]|\d{1,2}\s*号\s*[馆厅室])"
+)
+
+
+def _venue_detail(raw: str) -> str:
+    """抽出场地里的楼层/厅室定位，归一成可比对的短串。
+
+    归一规则：「三楼」→「3层」、「３层」→「3层」、空格一律去掉，
+    这样「3 层 A 厅」与「三楼A厅」视为同一场地。
+    """
+    parts = []
+    for match in _VENUE_DETAIL_RE.finditer(raw or ""):
+        token = re.sub(r"\s+", "", match.group(0))
+        token = token.replace("楼", "层")
+        # 中文数字楼层归一成阿拉伯数字
+        cn_floor = re.fullmatch(r"([一二三四五六七八九十]{1,2})层", token)
+        if cn_floor:
+            value = _cn_to_int(cn_floor.group(1))
+            if value is not None:
+                token = f"{value}层"
+        parts.append(token)
+    return "|".join(_dedupe(parts))
+
+
 def extract_venues(text: str) -> list[str]:
     found = [_clean_venue(m.group(1)) for m in _VENUE_LABEL_RE.finditer(text)]
     if not found:
         found = [_clean_venue(m.group(1)) for m in _VENUE_IN_RE.finditer(text)]
     return _dedupe([v for v in found if v])
+
+
+def extract_venue_details(text: str) -> list[str]:
+    """提取场地定位（楼层/厅室），与场地主体分开校验。"""
+    details: list[str] = []
+    for match in _VENUE_LABEL_RE.finditer(text):
+        detail = _venue_detail(match.group(1))
+        if detail:
+            details.append(detail)
+    if not details:
+        for match in _VENUE_IN_RE.finditer(text):
+            detail = _venue_detail(match.group(1))
+            if detail:
+                details.append(detail)
+    return _dedupe(details)
 
 
 def extract_fee_texts(text: str) -> list[str]:
@@ -297,8 +340,12 @@ def _dedupe(items: Iterable[str]) -> list[str]:
 
 
 def extract_facts(text: str, content_json: Mapping | None = None) -> dict[str, list[str]]:
-    """提取六类事实。content_json 里已有结构化值时优先，缺失才走正则。"""
+    """提取六类事实，外加场地定位（楼层/厅室）作为第七项。
+
+    content_json 里已有结构化值时优先，缺失才走正则。
+    """
     data: dict[str, list[str]] = {key: [] for key in FACT_KEYS}
+    data[VENUE_DETAIL_KEY] = []
     payload = content_json or {}
 
     structured = {
@@ -317,12 +364,18 @@ def extract_facts(text: str, content_json: Mapping | None = None) -> dict[str, l
         elif key == "time":
             values = _normalize_structured_times(values)
         elif key == "venue":
+            # 结构化 venue 同样要抽出楼层/厅室，与正文走同一套规则
+            for raw in values:
+                detail = _venue_detail(raw)
+                if detail:
+                    data[VENUE_DETAIL_KEY].append(detail)
             values = [_clean_venue(v) for v in values if _clean_venue(v)]
         elif key == "fee_text":
             values = [_clean_fee(v) for v in values if _clean_fee(v)]
         elif key == "signup_link":
             values = [v for v in values if SIGNUP_PLACEHOLDER in v]
         data[key] = _dedupe(values)
+    data[VENUE_DETAIL_KEY] = _dedupe(data[VENUE_DETAIL_KEY])
 
     body = text or ""
     fallbacks = {
@@ -339,6 +392,9 @@ def extract_facts(text: str, content_json: Mapping | None = None) -> dict[str, l
         elif key in ("date", "time"):
             # 结构化值与正文值合并，避免正文里还有额外日期被漏掉
             data[key] = _dedupe(data[key] + extractor(body))
+
+    # 场地定位同样合并：结构化 venue 与正文里的楼层/厅室都要收齐
+    data[VENUE_DETAIL_KEY] = _dedupe(data[VENUE_DETAIL_KEY] + extract_venue_details(body))
 
     return data
 
@@ -388,10 +444,14 @@ class FactCheckResult:
 
 
 def required_facts(operation: str) -> tuple[str, ...]:
-    """shorten 只强制日期、时间与报名占位符；其余 operation 要求六类全保留。"""
+    """shorten 只强制日期、时间与报名占位符；其余 operation 要求六类全保留。
+
+    场地定位（楼层/厅室）随 venue 一起强制：只比场馆主体名会漏掉
+    「同一场馆换厅」这种最常见的改场地形式。
+    """
     if operation == "shorten":
         return tuple(SHORTEN_REQUIRED_FACTS)
-    return tuple(FACT_KEYS)
+    return tuple(FACT_KEYS) + (VENUE_DETAIL_KEY,)
 
 
 #: 否定/作废语境标记。事实出现在这些词的邻近窗口里，说明它已被推翻，

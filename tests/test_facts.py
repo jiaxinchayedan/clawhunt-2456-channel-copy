@@ -103,8 +103,9 @@ def test_structured_json_preferred():
 
 def test_shorten_required_subset():
     assert required_facts("shorten") == ("date", "time", "signup_link")
+    # 场地定位（venue_detail）随 venue 一起强制，防止「同场馆换厅」漏检
     assert set(required_facts("formalize")) == {
-        "date", "time", "venue", "fee_text", "signup_link", "guests"
+        "date", "time", "venue", "fee_text", "signup_link", "guests", "venue_detail"
     }
 
 
