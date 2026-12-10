@@ -35,10 +35,22 @@ def agent_org_map() -> dict[str, str]:
     """
     raw = os.environ.get("AGENT_ORG_MAP")
     if raw is not None and raw.strip():
-        parsed = json.loads(raw)
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            # 给部署方一个能直接定位问题的报错，而不是裸 JSONDecodeError
+            raise RuntimeError(
+                f"AGENT_ORG_MAP 不是合法 JSON（{exc.msg}，位置 {exc.pos}）；"
+                '期望形如 {"1001": "org-a"}'
+            ) from exc
         if not isinstance(parsed, dict):
-            raise RuntimeError("AGENT_ORG_MAP 必须是 JSON 对象")
-        return {str(k): str(v) for k, v in parsed.items()}
+            raise RuntimeError('AGENT_ORG_MAP 必须是 JSON 对象，形如 {"1001": "org-a"}')
+        cleaned: dict[str, str] = {}
+        for key, value in parsed.items():
+            if not str(key).strip() or not str(value).strip():
+                raise RuntimeError(f"AGENT_ORG_MAP 存在空键或空值：{key!r} -> {value!r}")
+            cleaned[str(key).strip()] = str(value).strip()
+        return cleaned
     if _is_dev_env():
         return dict(DEV_AGENT_ORG_MAP)
     return {}

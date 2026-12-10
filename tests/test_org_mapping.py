@@ -51,3 +51,21 @@ def test_invalid_mapping_rejected(monkeypatch):
     cfg = _reload_config(monkeypatch, AGENT_ORG_MAP="[1,2]", APP_ENV="production")
     with pytest.raises(RuntimeError, match="JSON 对象"):
         cfg.agent_org_map()
+
+
+def test_malformed_json_gives_actionable_error(monkeypatch):
+    """配置写错时应给出能直接定位的报错，而不是裸 JSONDecodeError。"""
+    cfg = _reload_config(monkeypatch, AGENT_ORG_MAP="not-json", APP_ENV="production")
+    with pytest.raises(RuntimeError, match="不是合法 JSON"):
+        cfg.agent_org_map()
+
+
+def test_empty_key_or_value_rejected(monkeypatch):
+    cfg = _reload_config(monkeypatch, AGENT_ORG_MAP='{"1001": ""}', APP_ENV="production")
+    with pytest.raises(RuntimeError, match="空键或空值"):
+        cfg.agent_org_map()
+
+
+def test_whitespace_trimmed(monkeypatch):
+    cfg = _reload_config(monkeypatch, AGENT_ORG_MAP='{" 1001 ": " org-a "}', APP_ENV="production")
+    assert cfg.agent_org_map() == {"1001": "org-a"}
