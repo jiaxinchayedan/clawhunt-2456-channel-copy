@@ -98,6 +98,7 @@ def _verify_signature(header: str, now: int | None = None) -> str:
         )
 
     expected = sign(secret, agent_id, timestamp)
+    # hmac.compare_digest 是常量时间比较，避免通过响应耗时逐字节猜测签名
     if not hmac.compare_digest(expected, provided_sig.strip().lower()):
         raise AuthError("INVALID_GATEWAY_AUTH", "X-Gateway-Auth 签名不匹配")
     return agent_id

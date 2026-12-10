@@ -90,12 +90,23 @@ Content-Type: application/json
 - `AGENT_ORG_MAP` 决定 `agent_id → org_id`。未登记的 agent 一律 401。
 - 携带 `X-Org-Id` 的请求一律 401（`CLIENT_ORG_FORBIDDEN`），杜绝「传什么就信什么」。
 - 跨 org 访问草稿按 404 处理，不暴露其他组织的草稿是否存在。
+- 签名比较使用 `hmac.compare_digest`（常量时间），不通过响应耗时泄露签名信息。
 
 签名计算（网关侧与 `app/auth.py::sign` 完全一致）：
 
 ```python
 hmac.new(secret.encode(), f"{agent_id}:{timestamp}".encode(), hashlib.sha256).hexdigest()
 ```
+
+### 2.3 网络暴露面
+
+| 组件 | 绑定 | 说明 |
+|---|---|---|
+| `api` | `127.0.0.1:8000` | 只绑宿主机回环，容器不对外暴露；跨主机访问须经前置网关终止 TLS 并做认证 |
+| `db` | 不映射端口 | 仅与 `api` 在同一 compose 网络内互连；调试用 `docker compose exec db psql` |
+
+容器内 uvicorn 监听 `0.0.0.0` 是必要的（否则宿主机端口映射不可达），
+实际对外边界由 `ports` 绑定到 `127.0.0.1` 决定。
 
 ### 2.3 响应（200）
 

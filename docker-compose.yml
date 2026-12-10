@@ -5,8 +5,10 @@ services:
       POSTGRES_USER: ops
       POSTGRES_PASSWORD: ops_local_only
       POSTGRES_DB: channel_copy
-    ports:
-      - "55432:5432"
+    # 不映射端口：数据库只与 api 在同一 compose 网络内互连，
+    # 避免把 5432 暴露到宿主机。需要本地调试时用 `docker compose exec db psql`。
+    expose:
+      - "5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ops -d channel_copy"]
       interval: 3s
@@ -30,12 +32,16 @@ services:
       GATEWAY_MAX_SKEW_SECONDS: "300"
       AUTO_CREATE_TABLES: "0"
     ports:
-      - "8000:8000"
+      # 只绑本地回环：容器不对外暴露，仅供本机/同主机网关访问。
+      # 需要跨主机访问时请在前置网关上终止 TLS 并做认证，不要改成 0.0.0.0。
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
     command: >
       sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    # 注：容器内监听 0.0.0.0 是必要的（否则宿主机端口映射不可达），
+    # 实际对外边界由上面的 ports 绑定到 127.0.0.1 决定。
 
 volumes:
   pgdata:
