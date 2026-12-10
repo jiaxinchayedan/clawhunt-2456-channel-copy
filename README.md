@@ -42,10 +42,26 @@ PostgreSQL 模式必须显式 `alembic upgrade head`，避免与迁移撞表。
 ### 1.3 测试
 
 ```bash
-pytest -q                                              # 全部用例（41 个）
+pytest -q                                              # 全部用例（51 个）
 pytest --junitxml=out/junit.xml -q tests/              # 带 junit 报告
 python -m openapi_spec_validator openapi.yaml          # OpenAPI 结构校验
 ```
+
+**关于 `MOCK_MODEL_MODE`**：这是模型桩的行为开关，只在**单元测试内部**使用，不影响默认运行。
+
+- 默认值 `ok`：正常改写、保留全部事实。全部 51 个用例在默认值下即可通过，无需设置任何环境变量。
+- `tests/conftest.py` 的 `make_client(gateway_mode)` 夹具会**在用例内显式传入**模式，
+  所以 `pytest -q tests/` 一条命令就能跑全绿，不依赖 shell 环境变量。
+- 若想在 shell 里手动复现某一种桩行为（例如验证「丢失时间 → 重试 → FACT_MISMATCH」），
+  可以设环境变量，再跑对应用例：
+
+```bash
+MOCK_MODEL_MODE=drop_time pytest -q -s tests/test_fact_mismatch.py::test_retry_then_enqueue
+```
+
+Windows PowerShell 写法：`$env:MOCK_MODEL_MODE="drop_time"; pytest -q -s tests/test_fact_mismatch.py::test_retry_then_enqueue`
+（等价用例 `tests/test_fact_mismatch.py::test_env_mode_drop_time` 已覆盖「环境变量驱动」这条路径，
+不设变量也能验证该机制。）
 
 ### 1.4 已采集的实跑证据
 
