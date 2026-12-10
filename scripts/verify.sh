@@ -18,11 +18,15 @@ fi
 pass() { printf '\n[PASS] %s\n' "$1"; }
 step() { printf '\n=== %s ===\n' "$1"; }
 
+# 固定 compose 项目名：否则 docker 会按目录名生成，导致 down/exec 与 up 指向不同项目
+PROJECT="${COMPOSE_PROJECT_NAME:-ch2456verify}"
+dc() { docker compose -p "$PROJECT" "$@"; }
+
 # docker 模式下用 `docker compose exec api python` 执行 Python；
 # local 模式用本机解释器（自动探测 python3 / python）。
 run_py() {
   if [ "$MODE" = "docker" ]; then
-    docker compose exec -T api python "$@"
+    dc exec -T api python "$@"
   else
     "$PY" "$@"
   fi
@@ -47,13 +51,19 @@ fi
 
 if [ "$MODE" = "docker" ]; then
   step "0/6 启动容器（PostgreSQL 16 + API）"
-  docker compose up -d --build
-  for _ in $(seq 1 90); do
-    curl -sf localhost:8000/healthz >/dev/null 2>&1 && break
+  dc up -d --build
+  ok=0
+  for _ in $(seq 1 120); do
+    if curl -sf localhost:8000/healthz >/dev/null 2>&1; then ok=1; break; fi
     sleep 1
   done
+  if [ "$ok" -ne 1 ]; then
+    echo "[FAIL] 服务在 120 秒内未就绪；最近日志：" >&2
+    dc logs --tail 20 api >&2 || true
+    exit 1
+  fi
   echo "[healthz] $(curl -s localhost:8000/healthz)"
-  docker compose exec -T api alembic current 2>&1 | tail -1
+  dc exec -T api alembic current 2>&1 | tail -1
   pass "容器就绪"
 else
   step "0/6 准备 sqlite 库"
@@ -109,7 +119,7 @@ pass "哈希清单一致"
 
 step "6/6 端到端（$MODE）"
 if [ "$MODE" = "docker" ]; then
-  docker compose exec -T api python scripts/seed.py
+  dc exec -T api python scripts/seed.py
   B=http://localhost:8000/api/ops/channel-copy
 
   # 断言而非打印：任何一项不符即失败
@@ -140,14 +150,14 @@ if [ "$MODE" = "docker" ]; then
     '{"operation":"formalize"}' -H 'X-Agent-Id: 1001'
 
   # 标准 1：改写前后源稿 md5 与 updated_at 必须一致、草稿数 +1
-  before=$(docker compose exec -T db psql -U ops -d channel_copy -t -A -c \
+  before=$(dc exec -T db psql -U ops -d channel_copy -t -A -c \
     "select md5(content)||'|'||updated_at from drafts where id='00000000-0000-0000-0000-000000000007';")
-  before_n=$(docker compose exec -T db psql -U ops -d channel_copy -t -A -c "select count(*) from drafts;")
+  before_n=$(dc exec -T db psql -U ops -d channel_copy -t -A -c "select count(*) from drafts;")
   resp=$(curl -s --json '{"operation":"formalize"}' -H 'X-Agent-Id: 1001' \
     "$B/00000000-0000-0000-0000-000000000007/rewrite")
-  after=$(docker compose exec -T db psql -U ops -d channel_copy -t -A -c \
+  after=$(dc exec -T db psql -U ops -d channel_copy -t -A -c \
     "select md5(content)||'|'||updated_at from drafts where id='00000000-0000-0000-0000-000000000007';")
-  after_n=$(docker compose exec -T db psql -U ops -d channel_copy -t -A -c "select count(*) from drafts;")
+  after_n=$(dc exec -T db psql -U ops -d channel_copy -t -A -c "select count(*) from drafts;")
   echo "[标准1] 响应: $resp"
   if [ "$before" = "$after" ] && [ "$after_n" -eq $((before_n + 1)) ]; then
     echo "[PASS] 标准1 源稿未变（md5+updated_at 一致），草稿数 $before_n -> $after_n"
